@@ -1,0 +1,53 @@
+name: Build AutoBible AI Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Install application and AI models
+        shell: cmd
+        run: desktop\windows\prepare_windows_build.bat
+
+      - name: Build complete application
+        shell: cmd
+        run: desktop\windows\build_windows.bat
+
+      - name: Create Windows installer
+        shell: pwsh
+        run: |
+          & "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe" desktop\windows\AutoBibleAI.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoBibleAI-Windows-Installer
+          path: desktop/windows/Output/AutoBibleAI-Setup.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: desktop/windows/Output/AutoBibleAI-Setup.exe
