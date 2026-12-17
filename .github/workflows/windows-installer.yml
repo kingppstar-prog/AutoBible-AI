@@ -36,7 +36,16 @@ jobs:
       - name: Create Windows installer
         shell: pwsh
         run: |
-          & "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe" desktop\windows\AutoBibleAI.iss
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) {
+            $found = Get-ChildItem "C:\Program Files*" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found) { $iscc = $found.FullName }
+          }
+          if (!(Test-Path $iscc)) {
+            Write-Error "Inno Setup compiler ISCC.exe was not found."
+            exit 1
+          }
+          & $iscc desktop\windows\AutoBibleAI.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload installer artifact
