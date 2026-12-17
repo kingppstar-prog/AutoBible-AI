@@ -124,5 +124,6 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
+    icon=str(ROOT / "desktop" / "windows" / "autobible_ai.ico"),
     console=False,
 )

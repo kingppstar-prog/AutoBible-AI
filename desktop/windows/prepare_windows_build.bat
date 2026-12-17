@@ -22,6 +22,10 @@ echo.
 echo [2/4] Installing desktop build dependencies...
 .venv\Scripts\python.exe -m pip install -r desktop\requirements.txt
 if errorlevel 1 goto failed
+.venv\Scripts\python.exe -m pip install pillow
+if errorlevel 1 goto failed
+.venv\Scripts\python.exe desktop\windows\create_icon.py
+if errorlevel 1 goto failed
 
 echo.
 echo [3/4] Checking required model files...
