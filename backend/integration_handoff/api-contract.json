@@ -1,0 +1,227 @@
+{
+  "application": "AutoBible AI",
+  "server": "Python ThreadingHTTPServer",
+  "handler": "api_routes.APIHandler",
+  "content_type": "application/json",
+  "cors": {
+    "allow_origin": "*",
+    "allow_headers": [
+      "Content-Type"
+    ],
+    "allow_methods": [
+      "GET",
+      "POST",
+      "OPTIONS"
+    ]
+  },
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/api/audience/clear",
+      "handler": "do_POST"
+    },
+    {
+      "method": "GET",
+      "path": "/api/audio/devices",
+      "handler": "do_GET"
+    },
+    {
+      "method": "POST",
+      "path": "/api/audio/start",
+      "handler": "do_POST"
+    },
+    {
+      "method": "GET",
+      "path": "/api/audio/status",
+      "handler": "do_GET"
+    },
+    {
+      "method": "POST",
+      "path": "/api/audio/stop",
+      "handler": "do_POST"
+    },
+    {
+      "method": "GET",
+      "path": "/api/books",
+      "handler": "do_GET"
+    },
+    {
+      "method": "POST",
+      "path": "/api/context/suggest",
+      "handler": "do_POST"
+    },
+    {
+      "method": "POST",
+      "path": "/api/detect",
+      "handler": "do_POST"
+    },
+    {
+      "method": "POST",
+      "path": "/api/display",
+      "handler": "do_POST"
+    },
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "handler": "do_GET"
+    },
+    {
+      "method": "GET",
+      "path": "/api/history",
+      "handler": "do_GET"
+    },
+    {
+      "method": "GET",
+      "path": "/api/presentation",
+      "handler": "do_GET"
+    },
+    {
+      "method": "POST",
+      "path": "/api/preview",
+      "handler": "do_POST"
+    },
+    {
+      "method": "POST",
+      "path": "/api/preview/clear",
+      "handler": "do_POST"
+    },
+    {
+      "method": "POST",
+      "path": "/api/reference",
+      "handler": "do_POST"
+    },
+    {
+      "method": "GET",
+      "path": "/api/settings",
+      "handler": "do_GET"
+    },
+    {
+      "method": "POST",
+      "path": "/api/settings",
+      "handler": "do_POST"
+    },
+    {
+      "method": "GET",
+      "path": "/api/status",
+      "handler": "do_GET"
+    },
+    {
+      "method": "GET",
+      "path": "/api/translations",
+      "handler": "do_GET"
+    }
+  ],
+  "events": [
+    {
+      "type": "audience.cleared",
+      "file": "api_routes.py",
+      "line": 225
+    },
+    {
+      "type": "audience.updated",
+      "file": "api_routes.py",
+      "line": 201
+    },
+    {
+      "type": "audience.updated",
+      "file": "api_routes.py",
+      "line": 220
+    },
+    {
+      "type": "audience.updated",
+      "file": "install_automatic_projection.py",
+      "line": 120
+    },
+    {
+      "type": "audience.updated",
+      "file": "integrate_live_audio_api.py",
+      "line": 116
+    },
+    {
+      "type": "audience.updated",
+      "file": "live_speech_runtime.py",
+      "line": 22
+    },
+    {
+      "type": "audience.updated",
+      "file": "repair_projection_api.py",
+      "line": 30
+    },
+    {
+      "type": "audio.started",
+      "file": "api_routes.py",
+      "line": 245
+    },
+    {
+      "type": "audio.started",
+      "file": "integrate_live_audio_api.py",
+      "line": 22
+    },
+    {
+      "type": "audio.started",
+      "file": "integrate_live_audio_api.py",
+      "line": 78
+    },
+    {
+      "type": "audio.stopped",
+      "file": "api_routes.py",
+      "line": 251
+    },
+    {
+      "type": "audio.stopped",
+      "file": "integrate_live_audio_api.py",
+      "line": 27
+    },
+    {
+      "type": "audio.stopped",
+      "file": "integrate_live_audio_api.py",
+      "line": 89
+    },
+    {
+      "type": "preview.updated",
+      "file": "api_routes.py",
+      "line": 195
+    },
+    {
+      "type": "preview.updated",
+      "file": "api_routes.py",
+      "line": 212
+    },
+    {
+      "type": "preview.updated",
+      "file": "install_automatic_projection.py",
+      "line": 114
+    },
+    {
+      "type": "preview.updated",
+      "file": "integrate_live_audio_api.py",
+      "line": 107
+    },
+    {
+      "type": "preview.updated",
+      "file": "live_speech_runtime.py",
+      "line": 13
+    },
+    {
+      "type": "preview.updated",
+      "file": "repair_projection_api.py",
+      "line": 24
+    },
+    {
+      "type": "settings.updated",
+      "file": "install_projection_settings.py",
+      "line": 99
+    }
+  ],
+  "event_transport": {
+    "implementation": "In-memory event queue",
+    "websocket": false,
+    "max_retained_events": 500,
+    "frontend_delivery_endpoint_verified": false
+  },
+  "source_files": [
+    "main.py",
+    "api_routes.py",
+    "event_manager.py"
+  ]
+}

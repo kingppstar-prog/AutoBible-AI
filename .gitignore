@@ -1,0 +1,61 @@
+# Secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Logs and backups
+logs/
+backups/
+backup_*/
+backup-*/
+frontend-backup-*/
+frontend-before-*/
+*.backup
+*.backup.*
+*.bak
+*.before-*
+*.before_*
+*.stream-backup
+*.empty-before-restore
+*.pre-proxy-backup
+
+# Local databases and runtime data
+*.db
+*.sqlite
+*.sqlite3
+data/installation_id
+data/settings-all.json
+
+# Downloaded models and generated files
+models/
+dist/
+build/
+desktop/windows/Output/
+*.log
+
+# Development diagnostics and temporary scripts
+app-check.js
+*_audit.py
+diagnose_*.py
+patch_*.py
+fix_*.py
+repair_*.py
+restore_*.py
+apply_*.py
+install_*.py
+autobible_audit.py
+autobible_repair.py
+final_integration_test.py
+kjv-test.json
+tatus --short
+!data/autobible.db
+!**/.env.example

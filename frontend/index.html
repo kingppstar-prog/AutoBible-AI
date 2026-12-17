@@ -1,0 +1,623 @@
+
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f4f6fa" id="themeColor">
+  <title>AutoBible AI — Operator Studio</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/stage-c-projector.css">
+</head>
+<body>
+
+
+  
+<!-- AUTOBIBLE AI SIGNATURE SPLASH -->
+<div id="abSplash" class="ab-splash" aria-label="AutoBible AI loading">
+  <div class="ab-splash-atmosphere"></div>
+
+  <div class="ab-light-ring ab-ring-one"></div>
+  <div class="ab-light-ring ab-ring-two"></div>
+  <div class="ab-light-ring ab-ring-three"></div>
+
+  <div class="ab-logo-stage">
+    <div class="ab-logo-aura"></div>
+    <div class="ab-logo-flare"></div>
+    <img
+      class="ab-splash-logo"
+      src="img/autobible_ai_logo.png"
+      alt="AutoBible AI"
+    />
+  </div>
+
+  <div class="ab-splash-name">AutoBible AI</div>
+  <div class="ab-splash-line"><span></span></div>
+</div>
+
+
+<header class="topbar">
+  <a class="brand" href="#" aria-label="AutoBible AI home">
+    <span class="brand-mark">
+      <img src="img/autobible_ai_logo.png" alt="AutoBible AI logo">
+    </span>
+    <span class="brand-copy">
+      <strong>AutoBible AI</strong>
+      <small>SCRIPTURE PRESENTATION STUDIO</small>
+    </span>
+  </a>
+
+  <div class="topbar-center">
+    <span class="status-indicator"></span>
+    <span id="systemStatus">Connecting to backend...</span>
+  </div>
+
+  <nav class="top-navigation">
+    <button class="nav-item active" data-section="studio">Studio</button>
+    <button class="nav-item" data-section="shelf">Scripture Shelf</button>
+    <button class="nav-item" data-section="flow">Scripture Flow</button>
+    <button class="nav-item" data-section="explore" id="exploreButton">Explore</button>
+    <button class="nav-item" data-section="settings" id="settingsButton">Settings</button>
+  </nav>
+</header>
+
+<div class="app-layout">
+
+  <aside class="bible-panel" id="biblePanel">
+    <div class="panel-heading">
+      <div>
+        <span class="eyebrow">SCRIPTURE LIBRARY</span>
+        <h2>Bible Navigator</h2>
+      </div>
+      <span class="library-indicator"></span>
+    </div>
+
+    <div class="reference-navigator">
+      <div class="navigator-field book-field">
+        <label for="bookInput">Book</label>
+        <input id="bookInput" type="text" value="Genesis"
+          autocomplete="off" spellcheck="false">
+        <div id="bookSuggestions" class="suggestion-list"></div>
+      </div>
+
+      <div class="navigator-field">
+        <label for="chapterInput">Chapter</label>
+        <input id="chapterInput" type="text" inputmode="numeric"
+          value="1" autocomplete="off" spellcheck="false">
+        <div id="chapterSuggestions" class="suggestion-list"></div>
+      </div>
+
+      <div class="navigator-field">
+        <label for="verseInput">Verse</label>
+        <input id="verseInput" type="text" inputmode="numeric"
+          value="1" autocomplete="off" spellcheck="false">
+        <div id="verseSuggestions" class="suggestion-list"></div>
+      </div>
+
+      <div class="navigator-field translation-field">
+        <label for="manualTranslation">Version</label>
+        <select id="manualTranslation">
+          <option value="KJV">KJV</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="reader-heading">
+      <div>
+        <span class="eyebrow">CHAPTER READER</span>
+        <h3 id="scriptureListTitle">Genesis 1</h3>
+      </div>
+      <span id="readerTranslationLabel" class="translation-tag">KJV</span>
+    </div>
+
+    <div class="scripture-list" id="scriptureList">
+      <div class="empty-state">Loading Scripture...</div>
+    </div>
+
+    <div class="navigator-footer">
+      <button id="previousChapterButton" class="icon-button" title="Previous chapter">←</button>
+      <button id="nextChapterButton" class="icon-button" title="Next chapter">→</button>
+    </div>
+  </aside>
+
+  <div class="panel-resizer" id="panelResizer"
+    role="separator" aria-orientation="vertical"
+    aria-label="Resize Bible navigator" tabindex="0"></div>
+
+  <main class="main-content">
+
+    <section id="studioSection" class="app-section studio-section">
+
+      <div class="studio-heading">
+        <div>
+          <span class="eyebrow">CONTROL ROOM</span>
+          <h1>Presentation Studio</h1>
+          <p>Prepare Scripture, review it, then send it live.</p>
+        </div>
+
+        <div class="mode-switch">
+  <button class="mode-button active" data-mode="ai"
+    aria-pressed="true">AI Mode</button>
+  <button class="mode-button" data-mode="manual"
+    aria-pressed="false">Manual Mode</button>
+</div>
+      </div>
+
+      <section class="ai-panel" id="aiPanel" hidden>
+        <div class="ai-panel-heading">
+          <div>
+            <span class="eyebrow">VOICE INTELLIGENCE</span>
+            <h2>Live Scripture Detection</h2>
+          </div>
+          <div id="aiStatus" class="ai-status">
+            <span class="runtime-dot"></span>
+            <span>AI inactive</span>
+          </div>
+        </div>
+
+        <div class="ai-controls">
+          <div class="audio-control">
+            <label for="audioSource">Audio input</label>
+            <select id="audioSource">
+              <option value="default">System default</option>
+            </select>
+          </div>
+
+          <button id="startListeningButton" class="primary-button">
+            ✳ Activate AI
+          </button>
+          <button id="stopListeningButton" class="secondary-button" disabled>
+            Stop listening
+          </button>
+        </div>
+
+        <div class="audio-device-status" id="audioDeviceStatus">
+          Checking available audio inputs...
+        </div>
+
+        <div class="ai-information">
+          <div>
+            <span class="eyebrow">DETECTED REFERENCES</span>
+            <span id="recognitionCount">0 detections</span>
+          </div>
+          <div id="aiSuggestions" class="ai-suggestions">
+            <span class="muted">Detected passages will appear here.</span>
+          </div>
+        </div>
+
+        <div class="transcript-card">
+          <span class="eyebrow">LIVE TRANSCRIPTION</span>
+          <div id="transcript">Waiting for audio...</div>
+        </div>
+      </section>
+
+      <div class="presentation-workspace">
+
+        <section class="workspace-card preview-card">
+          <div class="workspace-heading">
+            <div>
+              <span class="eyebrow">OPERATOR VIEW</span>
+              <h2>Preview</h2>
+            </div>
+            <span id="previewStatus" class="state-tag">Standby</span>
+          </div>
+
+          <div class="presentation-screen preview-screen" id="previewCanvas">
+            <div class="screen-content" id="previewContent">
+              <div id="manualPreview" class="preview-scripture">
+                <span class="screen-placeholder">Select a Bible verse to prepare your preview.</span>
+              </div>
+              <div id="aiPreview" class="preview-scripture" hidden></div>
+              <span id="previewScripture" hidden></span>
+              <span id="previewReference" hidden></span>
+              <span id="previewTranslation" hidden></span>
+            </div>
+          </div>
+
+          <div class="preview-footer">
+            <span id="previewDisplayStatus">Nothing loaded</span>
+            <div class="preview-actions">
+              <button id="savePassageButton" class="secondary-button">
+                Save passage
+              </button>
+              <button id="addToFlowButton" class="secondary-button">
+                Add to Flow
+              </button>
+              <button id="presentManualButton" class="primary-button">
+                Present to Live
+              </button>
+              <button id="presentAIButton" class="primary-button" hidden>
+                Approve & Present
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section class="workspace-card program-card">
+          <div class="workspace-heading">
+            <div>
+              <span class="eyebrow">CONGREGATION OUTPUT</span>
+              <h2>Program / Live</h2>
+            </div>
+            <span class="live-indicator">
+              <span></span> LIVE
+            </span>
+          </div>
+
+          <div class="presentation-screen live-screen" id="presentationCanvas">
+            <div class="screen-content" id="audienceContent">
+              <div class="audience-brand" id="audienceBrand">
+                <span>AutoBible AI</span>
+              </div>
+              <div class="audience-scripture" id="audienceScripture">
+                Your live Scripture will appear here.
+              </div>
+              <div class="audience-reference" id="audienceReference">
+                AUTOBIBLE AI
+              </div>
+              <div class="audience-translation" id="audienceTranslation">
+                READY FOR PRESENTATION
+              </div>
+            </div>
+          </div>
+
+          <div class="program-footer">
+            <span id="displayStatus">Nothing currently displayed</span>
+            <button id="clearDisplayButton" class="danger-button">
+              Clear Live Display
+            </button>
+          </div>
+        </section>
+
+      </div>
+    </section>
+
+    <section id="shelfSection" class="app-section secondary-section" hidden>
+      <div class="section-heading">
+        <span class="eyebrow">YOUR COLLECTION</span>
+        <h1>Scripture Shelf</h1>
+        <p>Your saved Bible passages.</p>
+      </div>
+      <div id="shelfList" class="collection-list">
+        Your Scripture Shelf is empty.
+      </div>
+    </section>
+
+    <section id="flowSection" class="app-section secondary-section" hidden>
+      <div class="section-heading">
+        <span class="eyebrow">PRESENTATION SEQUENCE</span>
+        <h1>Scripture Flow</h1>
+        <p>Arrange passages for your service.</p>
+        <button id="clearFlowButton" class="danger-button" type="button">Clear sequence</button>
+      </div>
+      <div id="flowList" class="collection-list">
+        Your presentation sequence is empty.
+      </div>
+    </section>
+
+    <section id="settingsSection" class="app-section secondary-section" hidden>
+      <div class="section-heading">
+        <span class="eyebrow">APPLICATION CONFIGURATION</span>
+        <h1>Settings</h1>
+        <p>Control recognition, audio, appearance and presentation output.</p>
+      </div>
+
+      <div class="settings-grid">
+
+        <section class="settings-card">
+          <h2>General</h2>
+
+          <div class="setting-control-row">
+            <label for="themePreference">Appearance</label>
+            <select id="themePreference">
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="system">System</option>
+            </select>
+          </div>
+
+          <div class="setting-control-row">
+            <label for="defaultTranslation">Default Bible version</label>
+            <select id="defaultTranslation">
+              <option value="KJV">KJV</option>
+            </select>
+          </div>
+
+          <div class="setting-note" id="translationLibraryStatus">
+            Checking installed Bible versions...
+          </div>
+          <div id="translationLibraryList" class="translation-library-list">Loading translation library…</div>
+        </section>
+
+        <section class="settings-card settings-card-wide" id="backgroundSettingsCard">
+          <div class="settings-card-heading">
+            <div>
+              <h2>Presentation backgrounds</h2>
+              <p>Choose a built-in look or add your own image. Changes appear in Preview and Program.</p>
+            </div>
+            <span class="setting-chip">Live preview</span>
+          </div>
+          <div class="background-gallery" id="backgroundGallery" aria-label="Built-in presentation backgrounds">
+            <button type="button" class="background-choice active" data-background="midnight" aria-pressed="true"><span class="background-swatch swatch-midnight"></span><strong>Midnight</strong><small>Deep navy</small></button>
+            <button type="button" class="background-choice" data-background="royal" aria-pressed="false"><span class="background-swatch swatch-royal"></span><strong>Royal blue</strong><small>Blue gradient</small></button>
+            <button type="button" class="background-choice" data-background="warm" aria-pressed="false"><span class="background-swatch swatch-warm"></span><strong>Warm light</strong><small>Soft neutral</small></button>
+            <button type="button" class="background-choice" data-background="forest" aria-pressed="false"><span class="background-swatch swatch-forest"></span><strong>Forest</strong><small>Nature green</small></button>
+            <button type="button" class="background-choice" data-background="sunset" aria-pressed="false"><span class="background-swatch swatch-sunset"></span><strong>Sunset</strong><small>Warm gradient</small></button>
+            <button type="button" class="background-choice" data-background="paper" aria-pressed="false"><span class="background-swatch swatch-paper"></span><strong>Paper</strong><small>Clean parchment</small></button>
+            <button type="button" class="background-choice" data-background="ocean" aria-pressed="false"><span class="background-swatch swatch-ocean"></span><strong>Ocean</strong><small>Deep blue</small></button>
+            <button type="button" class="background-choice" data-background="burgundy" aria-pressed="false"><span class="background-swatch swatch-burgundy"></span><strong>Burgundy</strong><small>Rich wine</small></button>
+            <button type="button" class="background-choice" data-background="slate" aria-pressed="false"><span class="background-swatch swatch-slate"></span><strong>Slate</strong><small>Soft charcoal</small></button>
+            <button type="button" class="background-choice" data-background="sunrise" aria-pressed="false"><span class="background-swatch swatch-sunrise"></span><strong>Sunrise</strong><small>Golden glow</small></button>
+            <button type="button" class="background-choice" data-background="plain-dark" aria-pressed="false"><span class="background-swatch swatch-plain-dark"></span><strong>Black</strong><small>Minimal dark</small></button>
+            <button type="button" class="background-choice" data-background="plain-light" aria-pressed="false"><span class="background-swatch swatch-plain-light"></span><strong>White</strong><small>Minimal light</small></button>
+          </div>
+          <div class="photo-background-section">
+            <div class="photo-background-heading">
+              <div>
+                <h3>Photographic backgrounds</h3>
+                <p>Choose a photograph or add your own images.</p>
+              </div>
+              <span class="setting-chip">Offline-ready</span>
+            </div>
+            <div id="photoBackgroundGallery" class="photo-background-gallery"
+                 aria-label="Photographic presentation backgrounds">
+              <div class="photo-gallery-loading">Loading backgrounds…</div>
+            </div>
+            <input id="photoBackgroundUpload" type="file"
+                   accept="image/png,image/jpeg,image/webp" multiple hidden>
+            <small class="photo-background-note">
+              Your uploaded images are saved on this device and remain available offline.
+            </small>
+          </div>
+
+          <div class="custom-background-row">
+            <div><strong>Custom background</strong><small id="customBackgroundName">No custom image selected</small></div>
+            <label class="secondary-button upload-background-button" for="customBackgroundInput">Upload image</label>
+            <input id="customBackgroundInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+            <button id="removeCustomBackgroundButton" type="button" class="danger-button" disabled>Remove</button>
+          </div>
+          <div class="background-controls-grid">
+            <div class="setting-control-row"><label for="backgroundFit">Image fit</label><select id="backgroundFit"><option value="cover">Fill screen</option><option value="contain">Fit entire image</option><option value="stretch">Stretch</option></select></div>
+            <div class="setting-control-row"><label for="backgroundPosition">Image position</label><select id="backgroundPosition"><option value="center">Center</option><option value="top">Top</option><option value="bottom">Bottom</option><option value="left">Left</option><option value="right">Right</option></select></div>
+            <div class="setting-control-row range-setting"><label for="backgroundBrightness">Brightness <output id="backgroundBrightnessValue">100%</output></label><input id="backgroundBrightness" type="range" min="20" max="150" value="100"></div>
+            <div class="setting-control-row range-setting"><label for="backgroundOverlay">Dark overlay <output id="backgroundOverlayValue">25%</output></label><input id="backgroundOverlay" type="range" min="0" max="85" value="25"></div>
+          </div>
+        </section>
+
+        <section class="settings-card settings-card-wide">
+          <h2>Scripture typography</h2>
+          <div class="background-controls-grid typography-grid">
+            <div class="setting-control-row"><label for="presentationFont">Font family</label><select id="presentationFont"><option value="system">Modern sans</option><option value="serif">Classic serif</option><option value="georgia">Georgia</option><option value="verdana">Verdana</option><option value="mono">Monospace</option></select></div>
+            <div class="setting-control-row"><label for="presentationWeight">Font weight</label><select id="presentationWeight"><option value="400">Regular</option><option value="500">Medium</option><option value="600">Semi-bold</option><option value="700">Bold</option></select></div>
+            <div class="setting-control-row"><label for="presentationTextColor">Text colour</label><input id="presentationTextColor" type="color" value="#ffffff"></div>
+            <div class="setting-control-row"><label for="presentationAccentColor">Reference colour</label><input id="presentationAccentColor" type="color" value="#c5d3f2"></div>
+          </div>
+        </section>
+
+        <section class="settings-card">
+          <h2>AI Recognition</h2>
+
+          <div class="setting-control-row">
+            <label for="verseRecognition">Scripture recognition</label>
+            <input id="verseRecognition" type="checkbox" checked>
+          </div>
+
+          <div class="setting-control-row">
+            <label for="eventRecognition">Context recognition</label>
+            <input id="eventRecognition" type="checkbox" checked>
+          </div>
+        </section>
+
+        <section class="settings-card">
+          <h2>Audio</h2>
+
+          <div class="setting-control-row">
+            <label for="preferredAudioSource">Preferred audio input</label>
+            <select id="preferredAudioSource">
+              <option value="default">System default</option>
+            </select>
+          </div>
+
+          <div class="setting-control-row">
+            <label for="rememberAudioDevice">Remember selected device</label>
+            <input id="rememberAudioDevice" type="checkbox" checked>
+          </div>
+
+          <div class="setting-note" id="settingsAudioStatus">
+            Audio device status unavailable.
+          </div>
+          <div class="audio-tools">
+            <button id="refreshAudioButton" class="secondary-button" type="button">Refresh devices</button>
+            <button id="testAudioButton" class="secondary-button" type="button">Test microphone</button>
+          </div>
+          <div class="setting-note" id="audioTestStatus" aria-live="polite">Microphone test has not been run.</div>
+          <div class="audio-level-track" id="audioLevelMeter" aria-label="Microphone input level"><span id="audioLevelFill"></span></div>
+          <div class="setting-control-row">
+            <label for="browserAudioSource">Browser microphone (test)</label>
+            <select id="browserAudioSource"><option value="default">System default</option></select>
+          </div>
+        </section>
+
+        <section class="settings-card">
+          <h2>Live Presentation</h2>
+
+          <div class="setting-control-row">
+            <label for="automaticProjection">Automatic projection</label>
+            <input id="automaticProjection" type="checkbox">
+          </div>
+
+          <div class="setting-note">
+            When disabled, passages require operator approval before appearing live.
+          </div>
+
+          <div class="setting-control-row">
+            <label for="showScriptureReference">Show Scripture reference</label>
+            <input id="showScriptureReference" type="checkbox" checked>
+          </div>
+
+          <div class="setting-control-row">
+            <label for="showTranslationLabel">Show Bible version</label>
+            <input id="showTranslationLabel" type="checkbox" checked>
+          </div>
+
+          <div class="setting-control-row">
+            <label for="presentationTheme">Presentation theme</label>
+            <select id="presentationTheme">
+              <option value="classic">Classic</option>
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+            </select>
+          </div>
+
+          <div class="setting-control-row">
+            <label for="presentationAlignment">Text alignment</label>
+            <select id="presentationAlignment">
+              <option value="center">Center</option>
+              <option value="left">Left</option>
+              <option value="right">Right</option>
+            </select>
+          </div>
+
+          <div class="setting-control-row scripture-size-setting">
+  <label for="presentationFontSize">Scripture text size</label>
+  <div class="scripture-size-control">
+    <input id="presentationFontSize" type="range"
+           min="24" max="100" step="1" value="48"
+           oninput="setScriptureFontSize(this.value)">
+    <output id="presentationFontSizeValue" for="presentationFontSize">48px</output>
+  </div>
+  <small>Adjust Scripture text from 24px up to 100px.</small>
+</div>
+
+<div class="setting-control-row scripture-reference-size-setting">
+  <label for="presentationReferenceFontSize">Scripture reference heading size</label>
+  <div class="scripture-size-control">
+    <input id="presentationReferenceFontSize" type="range"
+           min="16" max="64" step="1" value="32"
+           oninput="window.setScriptureReferenceFontSize(this.value)">
+    <output id="presentationReferenceFontSizeValue"
+            for="presentationReferenceFontSize">32px</output>
+  </div>
+  <small>Adjust the reference and Bible version heading independently.</small>
+</div>
+        </section>
+
+        <section class="settings-card">
+          <h2>System status</h2>
+          <div class="system-info-row">
+            <span>Database</span>
+            <strong id="databaseStatus">Checking...</strong>
+          </div>
+          <div class="system-info-row">
+            <span>Active appearance</span>
+            <strong id="activeThemeLabel">Light</strong>
+          </div>
+        </section>
+
+      </div>
+
+      <div class="settings-footer">
+        <button id="resetSettingsButton" class="danger-button">
+          Restore defaults
+        </button>
+      </div>
+    </section>
+
+  <section id="exploreSection" class="explore-page" hidden>
+  <div class="explore-heading">
+    <div>
+      <span class="eyebrow">SCRIPTURE DISCOVERY</span>
+      <h2>Explore</h2>
+    </div>
+    
+  </div>
+
+  <div class="explore-search-heading">
+    <h3>Scripture Search</h3>
+    <p>Find Bible passages by reference, topic or keyword.</p>
+  </div>
+
+  <input id="topicInput" type="text"
+    placeholder="e.g. Faith, forgiveness, hope">
+
+  <button id="exploreSearchButton" class="primary-button">
+    Explore Scripture
+  </button>
+
+  <div id="exploreResults" class="explore-results"></div>
+
+</section>
+
+  </main>
+</div>
+
+
+
+<script>
+(() => {
+  "use strict";
+
+  const KEY = "autobible-preferences";
+
+  const defaults = {
+    theme: "light",
+    verse_recognition: true,
+    event_recognition: true,
+    automatic_projection: false,
+    show_translation_label: true,
+    show_scripture_reference: true,
+    remember_audio_device: true,
+    preferred_audio_source: "default",
+    presentation_theme: "classic",
+    presentation_alignment: "center",
+    presentation_text_size: "medium",
+    default_translation: "KJV"
+  };
+
+  let preferences = {};
+
+  try {
+    preferences = JSON.parse(localStorage.getItem(KEY)) || {};
+  } catch {
+    preferences = {};
+  }
+
+  preferences = { ...defaults, ...preferences };
+
+  window.autoBiblePreferences = {
+    getAll() {
+      return { ...preferences };
+    },
+    get(key) {
+      return preferences[key];
+    },
+    set(key, value) {
+      preferences[key] = value;
+      localStorage.setItem(KEY, JSON.stringify(preferences));
+    }
+  };
+
+  const theme = preferences.theme === "system"
+    ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+    : preferences.theme;
+
+  document.documentElement.dataset.theme = theme;
+  document.body.dataset.theme = theme;
+
+  const meta = document.getElementById("themeColor");
+  if (meta) meta.content = theme === "dark" ? "#0d1220" : "#f4f6fa";
+})();
+</script>
+
+<script src="js/api.js"></script>
+
+<script src="js/app.js"></script>
+<script src="js/media-studio.js"></script>
+<script src="js/media-studio-completion.js"></script>
+  <script src="js/splash.js"></script>
+
+  <script src="js/settings-persistence.js"></script>
+<script src="js/cloud-services.js"></script>
+  <script src="js/stage-c-controls.js"></script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+{
+  "transport": "In-memory backend event queue",
+  "websocket_available": false,
+  "frontend_endpoint_verified": false,
+  "retention_limit": 500,
+  "events": [
+    {
+      "type": "audience.cleared",
+      "file": "api_routes.py",
+      "line": 225
+    },
+    {
+      "type": "audience.updated",
+      "file": "api_routes.py",
+      "line": 201
+    },
+    {
+      "type": "audience.updated",
+      "file": "api_routes.py",
+      "line": 220
+    },
+    {
+      "type": "audience.updated",
+      "file": "install_automatic_projection.py",
+      "line": 120
+    },
+    {
+      "type": "audience.updated",
+      "file": "integrate_live_audio_api.py",
+      "line": 116
+    },
+    {
+      "type": "audience.updated",
+      "file": "live_speech_runtime.py",
+      "line": 22
+    },
+    {
+      "type": "audience.updated",
+      "file": "repair_projection_api.py",
+      "line": 30
+    },
+    {
+      "type": "audio.started",
+      "file": "api_routes.py",
+      "line": 245
+    },
+    {
+      "type": "audio.started",
+      "file": "integrate_live_audio_api.py",
+      "line": 22
+    },
+    {
+      "type": "audio.started",
+      "file": "integrate_live_audio_api.py",
+      "line": 78
+    },
+    {
+      "type": "audio.stopped",
+      "file": "api_routes.py",
+      "line": 251
+    },
+    {
+      "type": "audio.stopped",
+      "file": "integrate_live_audio_api.py",
+      "line": 27
+    },
+    {
+      "type": "audio.stopped",
+      "file": "integrate_live_audio_api.py",
+      "line": 89
+    },
+    {
+      "type": "preview.updated",
+      "file": "api_routes.py",
+      "line": 195
+    },
+    {
+      "type": "preview.updated",
+      "file": "api_routes.py",
+      "line": 212
+    },
+    {
+      "type": "preview.updated",
+      "file": "install_automatic_projection.py",
+      "line": 114
+    },
+    {
+      "type": "preview.updated",
+      "file": "integrate_live_audio_api.py",
+      "line": 107
+    },
+    {
+      "type": "preview.updated",
+      "file": "live_speech_runtime.py",
+      "line": 13
+    },
+    {
+      "type": "preview.updated",
+      "file": "repair_projection_api.py",
+      "line": 24
+    },
+    {
+      "type": "settings.updated",
+      "file": "install_projection_settings.py",
+      "line": 99
+    }
+  ]
+}

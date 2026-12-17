@@ -1,0 +1,62 @@
+[
+  {
+    "id": "photo-01-mountain-landscape",
+    "name": "Mountain Landscape",
+    "url": "/backgrounds/01-mountain-landscape.jpg",
+    "type": "photo"
+  },
+  {
+    "id": "photo-02-starry-mountains",
+    "name": "Starry Mountains",
+    "url": "/backgrounds/02-starry-mountains.jpg",
+    "type": "photo"
+  },
+  {
+    "id": "photo-03-ocean-waves",
+    "name": "Ocean Waves",
+    "url": "/backgrounds/03-ocean-waves.jpg",
+    "type": "photo"
+  },
+  {
+    "id": "photo-04-forest",
+    "name": "Forest",
+    "url": "/backgrounds/04-forest.jpg",
+    "type": "photo"
+  },
+  {
+    "id": "photo-05-dramatic-clouds",
+    "name": "Dramatic Clouds",
+    "url": "/backgrounds/05-dramatic-clouds.jpg",
+    "type": "photo"
+  },
+  {
+    "id": "photo-06-golden-sunrise",
+    "name": "Golden Sunrise",
+    "url": "/backgrounds/06-golden-sunrise.jpg",
+    "type": "photo"
+  },
+  {
+    "id": "photo-07-bible-and-study",
+    "name": "Bible And Study",
+    "url": "/backgrounds/07-bible-and-study.jpg",
+    "type": "photo"
+  },
+  {
+    "id": "photo-08-nature-landscape",
+    "name": "Nature Landscape",
+    "url": "/backgrounds/08-nature-landscape.jpg",
+    "type": "photo"
+  },
+  {
+    "id": "photo-09-church-interior",
+    "name": "Church Interior",
+    "url": "/backgrounds/09-church-interior.jpg",
+    "type": "photo"
+  },
+  {
+    "id": "photo-10-desert-landscape",
+    "name": "Desert Landscape",
+    "url": "/backgrounds/10-desert-landscape.jpg",
+    "type": "photo"
+  }
+]

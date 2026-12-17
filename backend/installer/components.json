@@ -1,0 +1,50 @@
+{
+  "application": "AutoBible AI",
+  "manifest_version": 1,
+  "components": {
+    "vosk": {
+      "name": "Vosk speech recognition",
+      "install_on_setup": true,
+      "required": false,
+      "purpose": "Offline speech recognition",
+      "status": "installer_integration_required"
+    },
+    "minilm": {
+      "name": "all-MiniLM-L6-v2",
+      "model_id": "sentence-transformers/all-MiniLM-L6-v2",
+      "license": "Apache-2.0",
+      "embedding_dimensions": 384,
+      "install_on_setup": true,
+      "download_model_during_setup": true,
+      "index_after_install": true,
+      "required": false,
+      "model_files": [
+        "onnx/model.onnx",
+        "tokenizer.json"
+      ],
+      "platforms": {
+        "windows": {
+          "runtime": "onnxruntime",
+          "tokenizer": "tokenizers",
+          "status": "installer_integration_required"
+        },
+        "linux": {
+          "runtime": "onnxruntime",
+          "tokenizer": "tokenizers",
+          "status": "installer_integration_required"
+        },
+        "android": {
+          "runtime": "Android-compatible ONNX Runtime adapter",
+          "tokenizer": "Android-compatible tokenizer adapter",
+          "status": "native_adapter_required"
+        }
+      }
+    },
+    "cloud_services": {
+      "name": "Optional cloud services",
+      "install_on_setup": false,
+      "required": false,
+      "credentials_configured_after_install": true
+    }
+  }
+}
