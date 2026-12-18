@@ -30,8 +30,6 @@ if errorlevel 1 goto failed
 if errorlevel 1 goto failed
 .venv\Scripts\python.exe desktop\windows\full_acceptance.py
 if errorlevel 1 goto failed
-
-if errorlevel 1 goto failed
 .venv\Scripts\python.exe desktop\windows\create_icon.py
 if errorlevel 1 goto failed
 

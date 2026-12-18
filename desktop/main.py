@@ -54,11 +54,24 @@ def run_acceptance_test():
 
     print("AUTOBIBLE AI PACKAGED ACCEPTANCE TEST")
 
+    faster = ROOT / "models" / "whisper" / "faster"
+    minilm = ROOT / "models" / "semantic" / "all-MiniLM-L6-v2"
+
     required_assets = [
         FRONTEND,
         ROOT / "data" / "autobible.db",
-        ROOT / "models" / "vosk" / "am",
+        ROOT / "models" / "vosk" / "am" / "final.mdl",
+        ROOT / "models" / "whisper" / "base.pt",
+        faster / "config.json",
+        faster / "model.bin",
+        faster / "tokenizer.json",
+        minilm / "onnx" / "model.onnx",
+        minilm / "tokenizer.json",
     ]
+
+    if not any((faster / name).is_file()
+               for name in ("vocabulary.txt", "vocabulary.json")):
+        raise RuntimeError("Packaged Faster-Whisper vocabulary is missing.")
 
     for asset in required_assets:
         if not asset.exists():

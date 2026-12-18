@@ -41,7 +41,7 @@ def install_speech_models():
 
     if not expected.is_file() or expected.stat().st_size < 10_000_000:
         url = whisper._MODELS["base"]
-        downloaded = Path(whisper._download(url, str(whisper_dir)))
+        downloaded = Path(whisper._download(url, str(whisper_dir), in_memory=False))
         if downloaded != expected:
             shutil.copy2(downloaded, expected)
 
@@ -118,6 +118,11 @@ def test_minilm():
 
     folder = MODELS / "semantic" / "all-MiniLM-L6-v2"
     tokenizer = Tokenizer.from_file(str(folder / "tokenizer.json"))
+    pad_id = tokenizer.token_to_id("[PAD]")
+    require(pad_id is not None, "MiniLM tokenizer has no [PAD] token.")
+    tokenizer.enable_padding(pad_id=pad_id)
+    tokenizer.enable_truncation(max_length=256)
+
     encoded = tokenizer.encode_batch([
         "Jesus teaches forgiveness.",
         "The Bible contains scripture.",
