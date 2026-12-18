@@ -24,6 +24,14 @@ echo [2/4] Installing desktop build dependencies...
 if errorlevel 1 goto failed
 .venv\Scripts\python.exe -m pip install pillow
 if errorlevel 1 goto failed
+.venv\Scripts\python.exe -m pip install pytest
+if errorlevel 1 goto failed
+.venv\Scripts\python.exe desktop\windows\complete_runtime.py
+if errorlevel 1 goto failed
+.venv\Scripts\python.exe desktop\windows\full_acceptance.py
+if errorlevel 1 goto failed
+
+if errorlevel 1 goto failed
 .venv\Scripts\python.exe desktop\windows\create_icon.py
 if errorlevel 1 goto failed
 

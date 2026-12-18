@@ -108,6 +108,12 @@ class LiveSpeechPipeline:
             }
 
     def process_audio_chunk(self, audio_bytes, sample_rate=16000):
+        try:
+            from audio_monitor import update_audio_chunk
+            update_audio_chunk(audio_bytes, sample_rate)
+        except Exception:
+            pass
+
         with self._lock:
             if not self.running or self.recognizer is None:
                 return {

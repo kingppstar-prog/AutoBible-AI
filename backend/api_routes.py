@@ -250,6 +250,10 @@ class APIHandler(BaseHTTPRequestHandler):
             if path == "/api/audio/status":
                 result = audio_monitor.status()
                 result["pipeline"] = live_speech_runtime.status()
+                try:
+                    result["capture"] = live_speech_runtime.pipeline.audio_capture.status()
+                except Exception as exc:
+                    result["capture"] = {"running": False, "error": str(exc)}
                 return self.send_json(result)
 
             return self.send_json({

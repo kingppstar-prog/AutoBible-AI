@@ -438,7 +438,38 @@
           </div>
         </section>
 
-        <section class="settings-card">
+        <section class="settings-card audio-diagnostics-card"
+                 id="audioAiDiagnostics">
+  <div class="diagnostics-heading">
+    <h2>Audio &amp; AI Diagnostics</h2>
+    <button id="refreshDiagnosticsButton"
+            class="secondary-button" type="button">
+      Refresh status
+    </button>
+  </div>
+
+  <h3>Audio Devices</h3>
+  <div id="diagnosticAudioDevices" class="diagnostic-list">
+    Loading audio devices…
+  </div>
+
+  <h3>Audio Capture</h3>
+  <div id="diagnosticCapture" class="diagnostic-list">
+    Waiting for status…
+  </div>
+
+  <h3>AI Engines</h3>
+  <div id="diagnosticEngines" class="diagnostic-list">
+    Loading engine status…
+  </div>
+
+  <h3>Live Processing</h3>
+  <div id="diagnosticProcessing" class="diagnostic-list">
+    Waiting for processing status…
+  </div>
+</section>
+
+<section class="settings-card">
           <h2>Live Presentation</h2>
 
           <div class="setting-control-row">
@@ -619,5 +650,5 @@
   <script src="js/settings-persistence.js"></script>
 <script src="js/cloud-services.js"></script>
   <script src="js/stage-c-controls.js"></script>
-</body>
+<script src="js/audio_diagnostics.js"></script>\n</body>
 </html>

@@ -3223,3 +3223,41 @@ body {
 #presentationCanvas .scripture-heading {
   font-size: var(--presentation-reference-size, 32px) !important;
 }
+
+/* Audio & AI Diagnostics */
+.audio-diagnostics-card {
+  margin-top: 18px;
+}
+
+.diagnostics-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.audio-diagnostics-card h3 {
+  margin: 18px 0 8px;
+  font-size: 0.94rem;
+}
+
+.diagnostic-list {
+  display: grid;
+  gap: 7px;
+  font-size: 0.88rem;
+}
+
+.diagnostic-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color, rgba(128,128,128,.2));
+  border-radius: 8px;
+}
+
+.diagnostic-good { color: #269b63; }
+.diagnostic-bad { color: #d65b5b; }
+.diagnostic-wait { color: #b58a35; }

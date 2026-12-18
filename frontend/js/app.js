@@ -2980,9 +2980,11 @@ async function uploadPhotoBackgrounds(files) {
   /* Recognition */
 
   async function transcript(text) {
-    if (!text?.trim() || !state.preferences.verse_recognition) return;
+    if (!text?.trim()) return;
 
     say("transcript", text);
+
+    if (!state.preferences.verse_recognition) return;
 
     try {
       const data = await API.detect(

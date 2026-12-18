@@ -3,7 +3,7 @@
   "use strict";
 
   const API = {
-    base: "http://127.0.0.1:8000",
+    base: "",
 
     /* =================================
        CONFIGURATION
@@ -394,5 +394,218 @@
     "AutoBible API initialized:",
     API.base
   );
+
+})();
+
+
+
+/* AUTOBIBLE NATIVE BRIDGE ADAPTER */
+(() => {
+    "use strict";
+
+    if (window.__AUTOBIBLE_NATIVE_BRIDGE_INSTALLED) {
+        return;
+    }
+
+    window.__AUTOBIBLE_NATIVE_BRIDGE_INSTALLED = true;
+
+    const originalFetch = window.fetch.bind(window);
+
+    let bridgeWaitPromise = null;
+
+    function getNativeAPI() {
+        return window.pywebview &&
+               window.pywebview.api &&
+               typeof window.pywebview.api.request === "function"
+            ? window.pywebview.api
+            : null;
+    }
+
+    function waitForNativeBridge() {
+        const existing = getNativeAPI();
+
+        if (existing) {
+            return Promise.resolve(existing);
+        }
+
+        if (bridgeWaitPromise) {
+            return bridgeWaitPromise;
+        }
+
+        bridgeWaitPromise = new Promise((resolve, reject) => {
+            let finished = false;
+
+            const timeout = setTimeout(() => {
+                if (finished) return;
+                finished = true;
+                reject(new Error(
+                    "AutoBible AI native Python bridge did not become ready."
+                ));
+            }, 30000);
+
+            function checkBridge() {
+                const api = getNativeAPI();
+
+                if (!api || finished) return;
+
+                finished = true;
+                clearTimeout(timeout);
+                window.removeEventListener(
+                    "pywebviewready",
+                    checkBridge
+                );
+
+                resolve(api);
+            }
+
+            window.addEventListener(
+                "pywebviewready",
+                checkBridge
+            );
+
+            const poll = setInterval(() => {
+                if (finished) {
+                    clearInterval(poll);
+                    return;
+                }
+
+                if (getNativeAPI()) {
+                    clearInterval(poll);
+                    checkBridge();
+                }
+            }, 50);
+        });
+
+        return bridgeWaitPromise;
+    }
+
+    function isBackendRequest(url) {
+        if (!url.pathname.startsWith("/api/")) {
+            return false;
+        }
+
+        return (
+            url.protocol === "file:" ||
+            url.origin === window.location.origin ||
+            url.hostname === "127.0.0.1" ||
+            url.hostname === "localhost"
+        );
+    }
+
+    function decodeBase64(value) {
+        const binary = atob(value);
+        const bytes = new Uint8Array(binary.length);
+
+        for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+
+        return bytes;
+    }
+
+    async function nativeFetch(url, init = {}) {
+        const api = await waitForNativeBridge();
+
+        let method = String(
+            init.method || "GET"
+        ).toUpperCase();
+
+        let body = null;
+
+        if (init.body !== undefined && init.body !== null) {
+            if (typeof init.body === "string") {
+                try {
+                    body = JSON.parse(init.body);
+                } catch {
+                    body = init.body;
+                }
+            } else {
+                body = init.body;
+            }
+        }
+
+        const route = url.pathname + url.search;
+
+        const result = await api.request(
+            route,
+            method,
+            body
+        );
+
+        if (!result || typeof result !== "object") {
+            throw new Error(
+                "The AutoBible AI backend returned an invalid response."
+            );
+        }
+
+        const status = Number(result.status || 200);
+
+        if (result._binary) {
+            const bytes = decodeBase64(result.data || "");
+
+            return new Response(
+                bytes,
+                {
+                    status: status,
+                    headers: {
+                        "Content-Type":
+                            result.content_type || "application/octet-stream"
+                    }
+                }
+            );
+        }
+
+        const headers = {
+            "Content-Type": "application/json"
+        };
+
+        return new Response(
+            JSON.stringify(result),
+            {
+                status: status,
+                headers
+            }
+        );
+    }
+
+    window.fetch = function(input, init = {}) {
+        let rawURL;
+
+        if (typeof input === "string") {
+            rawURL = input;
+        } else if (input instanceof URL) {
+            rawURL = input.href;
+        } else if (input instanceof Request) {
+            rawURL = input.url;
+
+            if (!init.method) {
+                init = {
+                    ...init,
+                    method: input.method
+                };
+            }
+        } else {
+            return originalFetch(input, init);
+        }
+
+        let url;
+
+        try {
+            url = new URL(rawURL, window.location.href);
+        } catch {
+            return originalFetch(input, init);
+        }
+
+        if (!isBackendRequest(url)) {
+            return originalFetch(input, init);
+        }
+
+        return nativeFetch(url, init);
+    };
+
+    window.AutoBibleNativeBridge = {
+        ready: waitForNativeBridge,
+        available: getNativeAPI
+    };
 
 })();

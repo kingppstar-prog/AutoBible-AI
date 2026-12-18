@@ -78,7 +78,7 @@ add_tree(ROOT / "models", "models")
 packages = [
     "webview",
     "webview.platforms",
-    "sounddevice",
+    "sounddevice", "soundcard",
     "vosk",
     "onnxruntime",
     "tokenizers",

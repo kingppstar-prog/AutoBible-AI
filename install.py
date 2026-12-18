@@ -30,7 +30,7 @@ PACKAGES = [
     "numpy",
     "onnxruntime",
     "tokenizers",
-    "sounddevice",
+    "sounddevice",\n    "soundcard>=0.4.2,<1",
     "vosk==0.3.45",
 ]
 
