@@ -1,5 +1,5 @@
 #define MyAppName "AutoBible AI"
-#define MyAppVersion "1.0.2"
+#define MyAppVersion "1.0.5"
 #define MyAppPublisher "AutoBible AI"
 #define MyAppExeName "AutoBibleAI.exe"
 
@@ -14,7 +14,7 @@ DefaultGroupName=AutoBible AI
 UninstallDisplayIcon={app}\{#MyAppExeName}
 OutputDir=Output
 OutputBaseFilename=AutoBibleAI-Setup
-Compression=lzma2/fast
+Compression=none
 SolidCompression=no
 WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64

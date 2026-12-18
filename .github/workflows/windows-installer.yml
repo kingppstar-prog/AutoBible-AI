@@ -48,47 +48,92 @@ jobs:
           & $iscc desktop\windows\AutoBibleAI.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Verify installer extraction and integrity
+      - name: Verify installer extraction, integrity and launch
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+
           $source = "dist\AutoBibleAI.exe"
           $installer = "desktop\windows\Output\AutoBibleAI-Setup.exe"
           $testDir = "$env:RUNNER_TEMP\AutoBibleAI-Install-Test"
           $installed = "$testDir\AutoBibleAI.exe"
           $log = "$env:RUNNER_TEMP\AutoBibleAI-Install.log"
 
-          if (!(Test-Path $source)) { throw "Original EXE missing." }
+          if (!(Test-Path $source)) { throw "Original executable missing." }
           if (!(Test-Path $installer)) { throw "Installer missing." }
 
-          Write-Host "Starting silent installation..."
+          Write-Host "TEST 1: Checking installer size"
+          Write-Host "Installer bytes: $((Get-Item $installer).Length)"
 
-          $process = Start-Process -FilePath (Resolve-Path $installer).Path -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=$testDir", "/LOG=$log") -Wait -PassThru
+          Write-Host "TEST 2: Installing into clean directory"
+
+          if (Test-Path $testDir) {
+            Remove-Item $testDir -Recurse -Force
+          }
+
+          $process = Start-Process `
+            -FilePath (Resolve-Path $installer).Path `
+            -ArgumentList @(
+              "/VERYSILENT",
+              "/SUPPRESSMSGBOXES",
+              "/NORESTART",
+              "/SP-",
+              "/DIR=$testDir",
+              "/LOG=$log"
+            ) `
+            -Wait -PassThru
 
           Write-Host "Installer exit code: $($process.ExitCode)"
-          if (Test-Path $log) { Get-Content $log -Tail 60 }
+
+          if (Test-Path $log) {
+            Get-Content $log -Tail 80
+          }
 
           if ($process.ExitCode -ne 0) {
-            throw "Installer extraction failed. Exit code: $($process.ExitCode)"
+            throw "INSTALLATION FAILED: $($process.ExitCode)"
           }
 
           if (!(Test-Path $installed)) {
-            throw "Installed AutoBibleAI.exe was not found."
+            throw "Installed executable missing."
           }
+
+          Write-Host "TEST 3: Comparing executable integrity"
 
           $sourceHash = (Get-FileHash $source -Algorithm SHA256).Hash
           $installedHash = (Get-FileHash $installed -Algorithm SHA256).Hash
 
+          Write-Host "Build SHA256:     $sourceHash"
+          Write-Host "Installed SHA256: $installedHash"
+
           if ($sourceHash -ne $installedHash) {
-            throw "Installed executable does not match the original build."
+            throw "Installed executable differs from original."
           }
 
+          Write-Host "TEST 4: Launching installed application"
+
+          $app = Start-Process -FilePath $installed -PassThru
+
+          Start-Sleep -Seconds 30
+          $app.Refresh()
+
+          if ($app.HasExited) {
+            throw "APPLICATION LAUNCH FAILED. Exit code: $($app.ExitCode)"
+          }
+
+          Write-Host "Application remained running for 30 seconds."
+
+          Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+
+          Write-Host "TEST 5: Generating SHA256 checksums"
+
           $installerHash = (Get-FileHash $installer -Algorithm SHA256).Hash
-          "$installerHash  AutoBibleAI-Setup.exe" | Out-File "desktop\windows\Output\SHA256SUMS.txt" -Encoding ascii
 
-          Write-Host "INSTALLATION TEST PASSED"
-          Write-Host "SOURCE AND INSTALLED EXECUTABLE HASHES MATCH."
+          @(
+            "$installerHash  AutoBibleAI-Setup.exe"
+            "$sourceHash  AutoBibleAI.exe"
+          ) | Out-File "desktop\windows\Output\SHA256SUMS.txt" -Encoding ascii
 
+          Write-Host "ALL INSTALLATION AND LAUNCH TESTS PASSED."
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
