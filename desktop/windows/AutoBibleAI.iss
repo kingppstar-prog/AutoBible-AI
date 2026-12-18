@@ -1,5 +1,5 @@
 #define MyAppName "AutoBible AI"
-#define MyAppVersion "1.0.12"
+#define MyAppVersion "1.0.13"
 #define MyAppPublisher "AutoBible AI"
 #define MyAppExeName "AutoBibleAI.exe"
 
