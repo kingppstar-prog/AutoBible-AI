@@ -24,8 +24,12 @@ def install_speech_models():
         local_dir=str(faster),
     )
 
-    required = ["config.json", "model.bin", "tokenizer.json", "vocabulary.json"]
+    required = ["config.json", "model.bin", "tokenizer.json"]
     missing = [name for name in required if not (faster / name).is_file()]
+    vocabulary = any((faster / name).is_file()
+                     for name in ("vocabulary.txt", "vocabulary.json"))
+    if not vocabulary:
+        missing.append("vocabulary.txt or vocabulary.json")
     require(not missing, f"Faster-Whisper model files missing: {missing}")
 
     print("[2/4] Installing OpenAI Whisper base model...", flush=True)
