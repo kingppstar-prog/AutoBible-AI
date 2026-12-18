@@ -52,40 +52,42 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-
           $source = "dist\AutoBibleAI.exe"
           $installer = "desktop\windows\Output\AutoBibleAI-Setup.exe"
           $testDir = "$env:RUNNER_TEMP\AutoBibleAI-Install-Test"
           $installed = "$testDir\AutoBibleAI.exe"
+          $log = "$env:RUNNER_TEMP\AutoBibleAI-Install.log"
 
           if (!(Test-Path $source)) { throw "Original EXE missing." }
           if (!(Test-Path $installer)) { throw "Installer missing." }
 
-          $sourceHash = (Get-FileHash $source -Algorithm SHA256).Hash
+          Write-Host "Starting silent installation..."
 
-          Write-Host "Testing silent Windows installation..."
-          & $installer /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- "/DIR=$testDir"
+          $process = Start-Process -FilePath (Resolve-Path $installer).Path -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=$testDir", "/LOG=$log") -Wait -PassThru
 
-          if ($LASTEXITCODE -ne 0) {
-            throw "Installer extraction failed with exit code $LASTEXITCODE"
+          Write-Host "Installer exit code: $($process.ExitCode)"
+          if (Test-Path $log) { Get-Content $log -Tail 60 }
+
+          if ($process.ExitCode -ne 0) {
+            throw "Installer extraction failed. Exit code: $($process.ExitCode)"
           }
 
           if (!(Test-Path $installed)) {
             throw "Installed AutoBibleAI.exe was not found."
           }
 
+          $sourceHash = (Get-FileHash $source -Algorithm SHA256).Hash
           $installedHash = (Get-FileHash $installed -Algorithm SHA256).Hash
 
           if ($sourceHash -ne $installedHash) {
-            throw "CRITICAL: Installed executable differs from original build."
+            throw "Installed executable does not match the original build."
           }
 
-          $checksum = "$sourceHash  AutoBibleAI-Setup.exe"
-          $checksum | Out-File "desktop\windows\Output\SHA256SUMS.txt" -Encoding ascii
+          $installerHash = (Get-FileHash $installer -Algorithm SHA256).Hash
+          "$installerHash  AutoBibleAI-Setup.exe" | Out-File "desktop\windows\Output\SHA256SUMS.txt" -Encoding ascii
 
           Write-Host "INSTALLATION TEST PASSED"
           Write-Host "SOURCE AND INSTALLED EXECUTABLE HASHES MATCH."
-          Write-Host "SHA256: $sourceHash"
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
