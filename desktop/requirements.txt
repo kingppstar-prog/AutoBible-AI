@@ -15,4 +15,5 @@ torch>=2.2
 ctranslate2>=4.4,<5
 av>=12
 huggingface-hub>=0.25
-\nsoundcard>=0.4.2,<1\n
+
+soundcard>=0.4.2,<1
