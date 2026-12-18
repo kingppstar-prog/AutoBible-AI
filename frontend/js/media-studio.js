@@ -212,7 +212,8 @@ document.head.appendChild(mediaCss);
     element.src = url;
 
     if (item.type === "video") {
-      element.muted = true;
+      element.muted = playbackState?.muted ?? false;
+      element.volume = Number.isFinite(playbackState?.volume) ? playbackState.volume : 1;
       element.playsInline = true;
       element.controls = false;
       element.preload = "auto";
@@ -278,6 +279,12 @@ document.head.appendChild(mediaCss);
     controls.hidden = true;
     controls.innerHTML = `
       <button type="button" class="media-play-button" aria-label="Play video">▶</button>
+      <button type="button" class="media-mute-button" aria-label="Mute video" aria-pressed="false">🔇 Mute</button>
+      <label class="media-volume-control">
+        <span>Vol</span>
+        <input class="media-volume-slider" type="range" min="0" max="100" value="100" aria-label="Video volume">
+        <output class="media-volume-value">100%</output>
+      </label>
       <span class="media-current-time">00:00</span>
       <input class="media-timeline" type="range" min="0" max="1000" value="0" aria-label="Video position">
       <span class="media-duration">00:00</span>
@@ -290,14 +297,40 @@ document.head.appendChild(mediaCss);
     canvas.insertAdjacentElement("afterend", controls);
 
     const play = controls.querySelector(".media-play-button");
+    const mute = controls.querySelector(".media-mute-button");
+    const volumeSlider = controls.querySelector(".media-volume-slider");
+    const volumeValue = controls.querySelector(".media-volume-value");
     const timeline = controls.querySelector(".media-timeline");
     const loop = controls.querySelector(".media-loop-toggle");
 
     play.addEventListener("click", () => {
       const video = targetLayer?.querySelector("video");
       if (!video) return;
-      if (video.paused) video.play().catch(() => {});
+      if (video.paused) {
+        video.play().catch(() => {
+          notify("Video playback was blocked. Tap Play again to start it.");
+        });
+      }
       else video.pause();
+    });
+
+    mute.addEventListener("click", () => {
+      const video = targetLayer?.querySelector("video");
+      if (!video) return;
+      video.muted = !video.muted;
+    });
+
+    volumeSlider.addEventListener("input", () => {
+      const video = targetLayer?.querySelector("video");
+      if (!video) return;
+
+      const percent = Number(volumeSlider.value);
+      volumeValue.textContent = `${percent}%`;
+      video.volume = percent / 100;
+
+      if (video.volume > 0 && video.muted) {
+        video.muted = false;
+      }
     });
 
     timeline.addEventListener("input", () => {
@@ -334,6 +367,21 @@ document.head.appendChild(mediaCss);
     const current = controls.querySelector(".media-current-time");
     const duration = controls.querySelector(".media-duration");
     const loop = controls.querySelector(".media-loop-toggle");
+    const mute = controls.querySelector(".media-mute-button");
+
+    const updateMuteButton = () => {
+      mute.textContent = element.muted ? "🔊 Unmute" : "🔇 Mute";
+      mute.setAttribute("aria-label", element.muted ? "Unmute video" : "Mute video");
+      mute.setAttribute("title", element.muted ? "Unmute video" : "Mute video");
+      mute.setAttribute("aria-pressed", String(element.muted));
+
+      const percent = Math.round(element.volume * 100);
+      volumeSlider.value = String(percent);
+      volumeValue.textContent = `${percent}%`;
+    };
+
+    updateMuteButton();
+    element.addEventListener("volumechange", updateMuteButton);
 
     loop.checked = $("mediaLoop")?.value !== "false";
     play.textContent = "▶";
@@ -389,7 +437,9 @@ document.head.appendChild(mediaCss);
       ? {
           currentTime: previewVideo ? previewVideo.currentTime : 0,
           playing: previewVideo ? !previewVideo.paused && !previewVideo.ended : true,
-          loop: previewVideo ? previewVideo.loop : true
+          loop: previewVideo ? previewVideo.loop : true,
+          muted: previewVideo ? previewVideo.muted : false,
+          volume: previewVideo ? previewVideo.volume : 1
         }
       : null;
 
@@ -419,7 +469,9 @@ document.head.appendChild(mediaCss);
         syncing = true;
 
         if (event.type === "play" && programElement.paused) {
-          programElement.play().catch(() => {});
+          programElement.play().catch(() => {
+            notify("Program playback was blocked. Tap Play in Program controls.");
+          });
         } else if (event.type === "pause" && !programElement.paused) {
           programElement.pause();
         } else if (
