@@ -1,0 +1,172 @@
+"""Strict installation and real-inference verification for AutoBible AI."""
+import json
+import shutil
+import sys
+import traceback
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+MODELS = ROOT / "models"
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+def install_speech_models():
+    print("\n[1/4] Installing Faster-Whisper model...", flush=True)
+    from huggingface_hub import snapshot_download
+
+    faster = MODELS / "whisper" / "faster"
+    faster.mkdir(parents=True, exist_ok=True)
+
+    snapshot_download(
+        repo_id="Systran/faster-whisper-base",
+        local_dir=str(faster),
+    )
+
+    required = ["config.json", "model.bin", "tokenizer.json", "vocabulary.json"]
+    missing = [name for name in required if not (faster / name).is_file()]
+    require(not missing, f"Faster-Whisper model files missing: {missing}")
+
+    print("[2/4] Installing OpenAI Whisper base model...", flush=True)
+    import whisper
+
+    whisper_dir = MODELS / "whisper"
+    whisper_dir.mkdir(parents=True, exist_ok=True)
+    expected = whisper_dir / "base.pt"
+
+    if not expected.is_file() or expected.stat().st_size < 10_000_000:
+        url = whisper._MODELS["base"]
+        downloaded = Path(whisper._download(url, str(whisper_dir)))
+        if downloaded != expected:
+            shutil.copy2(downloaded, expected)
+
+    require(expected.is_file() and expected.stat().st_size > 10_000_000,
+            "OpenAI Whisper base.pt is missing or incomplete.")
+
+    print("[3/4] Verifying Vosk and MiniLM model files...", flush=True)
+    require((MODELS / "vosk" / "am" / "final.mdl").is_file(),
+            "Vosk acoustic model is missing.")
+    require((MODELS / "semantic" / "all-MiniLM-L6-v2" /
+             "onnx" / "model.onnx").is_file(),
+            "MiniLM ONNX model is missing.")
+    require((MODELS / "semantic" / "all-MiniLM-L6-v2" /
+             "tokenizer.json").is_file(),
+            "MiniLM tokenizer is missing.")
+
+def test_vosk():
+    print("\n[4/4] Real Vosk model-load and recognition test...", flush=True)
+    import numpy as np
+    import vosk
+
+    model = vosk.Model(str(MODELS / "vosk"))
+    recognizer = vosk.KaldiRecognizer(model, 16000)
+    audio = np.zeros(48000, dtype=np.int16).tobytes()
+    recognizer.AcceptWaveform(audio)
+    result = json.loads(recognizer.FinalResult())
+    require(isinstance(result, dict), "Vosk returned an invalid result.")
+    print("PASS: Vosk loaded and processed audio.")
+
+def test_faster_whisper():
+    print("\nTesting Faster-Whisper real inference...", flush=True)
+    import numpy as np
+    from faster_whisper import WhisperModel
+
+    model = WhisperModel(
+        str(MODELS / "whisper" / "faster"),
+        device="cpu",
+        compute_type="int8",
+    )
+    segments, info = model.transcribe(
+        np.zeros(48000, dtype=np.float32),
+        language="en",
+        beam_size=1,
+        vad_filter=False,
+    )
+    list(segments)
+    require(info is not None, "Faster-Whisper returned no transcription metadata.")
+    print("PASS: Faster-Whisper loaded and completed inference.")
+
+def test_whisper():
+    print("\nTesting OpenAI Whisper real inference...", flush=True)
+    import numpy as np
+    import whisper
+
+    model = whisper.load_model(
+        str(MODELS / "whisper" / "base.pt"),
+        device="cpu",
+    )
+    result = model.transcribe(
+        np.zeros(48000, dtype=np.float32),
+        language="en",
+        fp16=False,
+        verbose=False,
+    )
+    require(isinstance(result, dict) and "text" in result,
+            "OpenAI Whisper returned an invalid result.")
+    print("PASS: OpenAI Whisper loaded and completed inference.")
+
+def test_minilm():
+    print("\nTesting MiniLM real ONNX inference...", flush=True)
+    import numpy as np
+    import onnxruntime as ort
+    from tokenizers import Tokenizer
+
+    folder = MODELS / "semantic" / "all-MiniLM-L6-v2"
+    tokenizer = Tokenizer.from_file(str(folder / "tokenizer.json"))
+    encoded = tokenizer.encode_batch([
+        "Jesus teaches forgiveness.",
+        "The Bible contains scripture.",
+    ])
+
+    names = {x.name for x in ort.InferenceSession(
+        str(folder / "onnx" / "model.onnx"),
+        providers=["CPUExecutionProvider"],
+    ).get_inputs()}
+
+    session = ort.InferenceSession(
+        str(folder / "onnx" / "model.onnx"),
+        providers=["CPUExecutionProvider"],
+    )
+
+    feeds = {}
+    for name in names:
+        if name == "input_ids":
+            feeds[name] = np.asarray([x.ids for x in encoded], dtype=np.int64)
+        elif name == "attention_mask":
+            feeds[name] = np.asarray(
+                [x.attention_mask for x in encoded], dtype=np.int64
+            )
+        elif name == "token_type_ids":
+            feeds[name] = np.asarray(
+                [x.type_ids for x in encoded], dtype=np.int64
+            )
+        else:
+            raise RuntimeError(f"Unexpected required MiniLM input: {name}")
+
+    outputs = session.run(None, feeds)
+    require(bool(outputs), "MiniLM returned no ONNX outputs.")
+
+    vector = np.asarray(outputs[0])
+    require(np.isfinite(vector).all(), "MiniLM produced non-finite values.")
+    require(vector.shape[-1] == 384,
+            f"MiniLM output dimension is not 384: {vector.shape}")
+
+    print(f"PASS: MiniLM real inference completed; output shape {vector.shape}.")
+
+def main():
+    try:
+        install_speech_models()
+        test_vosk()
+        test_faster_whisper()
+        test_whisper()
+        test_minilm()
+        print("\nALL REQUIRED AI MODEL AND INFERENCE TESTS PASSED.")
+    except Exception:
+        traceback.print_exc()
+        print("\nFATAL: REQUIRED AI RUNTIME TEST FAILED.")
+        return 1
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())
