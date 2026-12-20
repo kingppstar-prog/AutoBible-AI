@@ -121,7 +121,25 @@ jobs:
 
           Write-Host "PASS: Packaged assets and native backend routes."
 
-          Write-Host "TEST 5: Actual desktop application startup"
+          Write-Host "TEST 5: Real packaged frontend-to-Python bridge"
+
+          $bridgeLog = Join-Path $env:TEMP "AutoBibleAI-bridge-smoke-test.log"
+          if (Test-Path $bridgeLog) { Remove-Item $bridgeLog -Force }
+
+          $bridge = Start-Process `
+            -FilePath $installed `
+            -ArgumentList "--bridge-smoke-test" `
+            -Wait -PassThru
+
+          if ($bridge.ExitCode -ne 0) {
+            if (Test-Path $bridgeLog) { Get-Content $bridgeLog | Write-Host }
+            throw "REAL FRONTEND-TO-PYTHON BRIDGE TEST FAILED: $($bridge.ExitCode)"
+          }
+
+          if (Test-Path $bridgeLog) { Get-Content $bridgeLog | Write-Host }
+          Write-Host "PASS: actual frontend GET and POST requests reached the packaged Python backend."
+
+          Write-Host "TEST 6: Actual desktop application startup"
 
           $app = Start-Process -FilePath $installed -PassThru
 
@@ -136,7 +154,7 @@ jobs:
 
           Write-Host "PASS: Desktop application remained running."
 
-          Write-Host "TEST 6: SHA256 checksums"
+          Write-Host "TEST 7: SHA256 checksums"
 
           $installerHash = (Get-FileHash $installer -Algorithm SHA256).Hash
 

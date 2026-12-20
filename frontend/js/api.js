@@ -28,7 +28,10 @@
     ================================= */
 
     async request(path, options = {}) {
-      const method = options.method || "GET";
+      const method = String(options.method || "GET").toUpperCase();
+      const desktopMode = Boolean(
+        window.location && window.location.protocol === "file:"
+      );
 
       const headers = {
         Accept: "application/json",
@@ -38,50 +41,73 @@
         ...(options.headers || {})
       };
 
-      const config = {
-        method,
-        headers
-      };
-
+      const config = { method, headers };
       if (options.body !== undefined) {
         config.body = JSON.stringify(options.body);
       }
 
+      // The Windows desktop path calls Python directly. It deliberately does not
+      // depend on window.fetch, Response, or the global fetch interceptor.
+      if (desktopMode) {
+        try {
+          const nativeBridge = window.AutoBibleNativeBridge;
+          if (!nativeBridge || typeof nativeBridge.request !== "function") {
+            throw new Error(
+              "The PyWebView adapter did not load. Check that frontend/js/api.js completed initialization."
+            );
+          }
+
+          const result = await nativeBridge.request(this.base + path, config);
+          if (!result || typeof result !== "object" || Array.isArray(result)) {
+            throw new Error("The Python bridge returned an empty or invalid response.");
+          }
+
+          const status = Number(result.status || 200);
+          if (status >= 400) {
+            throw new Error(
+              result.detail || result.message || result.error ||
+              `Backend request failed with status ${status}.`
+            );
+          }
+
+          return result;
+        } catch (error) {
+          console.error("[AutoBible] Native bridge request failed:", {
+            path, method, error
+          });
+          const detail = error && error.message ? error.message : String(error);
+          throw new Error(
+            `AutoBible AI native backend request failed (${method} ${path}): ${detail}`
+          );
+        }
+      }
+
+      // Browser/development transport only. Production Windows desktop does not use it.
       let response;
-
       try {
-        response = await fetch(
-          this.base + path,
-          config
-        );
+        if (typeof window.fetch !== "function") {
+          throw new Error("This browser does not provide fetch().");
+        }
+        response = await window.fetch(this.base + path, config);
       } catch (error) {
-        console.error("AutoBible API connection error:", error);
-
+        console.error("AutoBible API HTTP transport failure:", error);
         throw new Error(
-          "Cannot reach AutoBible AI backend. " +
-          "Make sure the Termux server is running at " +
-          this.base
+          "AutoBible AI could not communicate with the backend over HTTP: " +
+          (error && error.message ? error.message : String(error))
         );
       }
 
       let result;
       const responseText = await response.text();
-
       try {
-        result = responseText
-          ? JSON.parse(responseText)
-          : {};
+        result = responseText ? JSON.parse(responseText) : {};
       } catch {
-        throw new Error(
-          "The backend returned an invalid response."
-        );
+        throw new Error("The backend returned an invalid JSON response.");
       }
 
       if (!response.ok) {
         throw new Error(
-          result.detail ||
-          result.message ||
-          result.error ||
+          result.detail || result.message || result.error ||
           `Backend error: HTTP ${response.status}`
         );
       }
@@ -409,7 +435,9 @@
 
     window.__AUTOBIBLE_NATIVE_BRIDGE_INSTALLED = true;
 
-    const originalFetch = window.fetch.bind(window);
+    const originalFetch = typeof window.fetch === "function"
+        ? window.fetch.bind(window)
+        : null;
 
     let bridgeWaitPromise = null;
 
@@ -503,69 +531,50 @@
         return bytes;
     }
 
-    async function nativeFetch(url, init = {}) {
+    async function nativeRequest(url, init = {}) {
         const api = await waitForNativeBridge();
-
-        let method = String(
-            init.method || "GET"
-        ).toUpperCase();
-
+        const method = String(init.method || "GET").toUpperCase();
         let body = null;
 
         if (init.body !== undefined && init.body !== null) {
             if (typeof init.body === "string") {
-                try {
-                    body = JSON.parse(init.body);
-                } catch {
-                    body = init.body;
-                }
+                try { body = JSON.parse(init.body); }
+                catch { body = init.body; }
             } else {
                 body = init.body;
             }
         }
 
         const route = url.pathname + url.search;
-
-        const result = await api.request(
-            route,
-            method,
-            body
-        );
-
-        if (!result || typeof result !== "object") {
-            throw new Error(
-                "The AutoBible AI backend returned an invalid response."
-            );
+        const result = await api.request(route, method, body);
+        if (!result || typeof result !== "object" || Array.isArray(result)) {
+            throw new Error("The Python backend returned an invalid response object.");
         }
+        return result;
+    }
 
+    async function nativeFetch(url, init = {}) {
+        const result = await nativeRequest(url, init);
         const status = Number(result.status || 200);
 
         if (result._binary) {
             const bytes = decodeBase64(result.data || "");
-
-            return new Response(
-                bytes,
-                {
-                    status: status,
-                    headers: {
-                        "Content-Type":
-                            result.content_type || "application/octet-stream"
-                    }
-                }
-            );
+            if (typeof Response !== "function") {
+                throw new Error("This WebView does not support Response for binary backend content.");
+            }
+            return new Response(bytes, {
+                status,
+                headers: { "Content-Type": result.content_type || "application/octet-stream" }
+            });
         }
 
-        const headers = {
-            "Content-Type": "application/json"
-        };
-
-        return new Response(
-            JSON.stringify(result),
-            {
-                status: status,
-                headers
-            }
-        );
+        if (typeof Response !== "function") {
+            throw new Error("This WebView does not support fetch Response objects. Use AutoBibleAPI for backend requests.");
+        }
+        return new Response(JSON.stringify(result), {
+            status,
+            headers: { "Content-Type": "application/json" }
+        });
     }
 
     window.fetch = function(input, init = {}) {
@@ -585,6 +594,9 @@
                 };
             }
         } else {
+            if (!originalFetch) {
+                return Promise.reject(new Error("This WebView has no fetch() implementation."));
+            }
             return originalFetch(input, init);
         }
 
@@ -593,10 +605,16 @@
         try {
             url = new URL(rawURL, window.location.href);
         } catch {
+            if (!originalFetch) {
+                return Promise.reject(new Error("This WebView has no fetch() implementation."));
+            }
             return originalFetch(input, init);
         }
 
         if (!isBackendRequest(url)) {
+            if (!originalFetch) {
+                return Promise.reject(new Error("This WebView has no fetch() implementation."));
+            }
             return originalFetch(input, init);
         }
 
@@ -605,7 +623,24 @@
 
     window.AutoBibleNativeBridge = {
         ready: waitForNativeBridge,
-        available: getNativeAPI
+        available: getNativeAPI,
+        // Explicit transport used by AutoBibleAPI.request in desktop mode.
+        request(rawURL, init = {}) {
+            let url;
+            try {
+                url = new URL(rawURL, window.location.href);
+            } catch (error) {
+                return Promise.reject(new Error(
+                    "Invalid native backend URL: " + error.message
+                ));
+            }
+            if (!isBackendRequest(url)) {
+                return Promise.reject(new Error(
+                    "Refusing to send a non-backend URL through the native bridge: " + url.href
+                ));
+            }
+            return nativeRequest(url, init);
+        }
     };
 
 })();

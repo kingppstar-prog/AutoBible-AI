@@ -16,15 +16,7 @@
   })[c]);
 
   async function api(path) {
-    const response = await fetch(path, {
-      headers: { "Accept": "application/json" }
-    });
-
-    if (!response.ok) {
-      throw new Error(`${path}: HTTP ${response.status}`);
-    }
-
-    return response.json();
+    return window.AutoBibleAPI.get(path);
   }
 
   function row(label, value, state = "wait") {

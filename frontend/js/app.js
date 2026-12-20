@@ -449,12 +449,7 @@
   
 async function loadBackendPhotoLibrary() {
   try {
-    const response = await fetch("/api/backgrounds", {
-      cache: "no-store"
-    });
-    if (!response.ok) throw new Error("Background library unavailable.");
-
-    const payload = await response.json();
+    const payload = await API.get("/api/backgrounds");
     const rows = Array.isArray(payload)
       ? payload
       : payload.backgrounds || payload.photos ||
@@ -540,16 +535,10 @@ async function loadBackendPhotoLibrary() {
 async function synchronizeBackendPhotoSelection(item) {
   if (!item?.backendManaged) return;
 
-  const response = await fetch("/api/backgrounds/select", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      background_id: item.id
-    })
+  const result = await API.post("/api/backgrounds/select", {
+    background_id: item.id
   });
-
-  const result = await response.json();
-  if (!response.ok || result.success === false) {
+  if (!result || result.success === false) {
     throw new Error(result.error || "Could not synchronize background.");
   }
 }
@@ -3376,7 +3365,8 @@ async function uploadPhotoBackgrounds(files) {
     const healthTask = API.health().then(() => {
       status("Backend connected");
       say("databaseStatus", "Backend connected");
-    }).catch(() => {
+    }).catch((err) => {
+      console.error("[AutoBible] Backend health check failed:", err);
       status("Backend offline — local features remain available");
       say("databaseStatus", "Backend unavailable");
     });

@@ -78,8 +78,7 @@
     } catch (_) {}
 
     try {
-      const response = await fetch("/api/settings/all", { cache: "no-store" });
-      const result = await response.json();
+      const result = await window.AutoBibleAPI.get("/api/settings/all");
 
       if (result.success && result.settings) {
         settings = { ...settings, ...result.settings };
@@ -122,14 +121,8 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
 
-        const response = await fetch("/api/settings/all", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ settings })
-        });
-
-        const result = await response.json();
-        if (!response.ok || !result.success) {
+        const result = await window.AutoBibleAPI.post("/api/settings/all", { settings });
+        if (!result || !result.success) {
           throw new Error(result.error || "Could not save settings.");
         }
 

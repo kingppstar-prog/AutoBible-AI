@@ -36,6 +36,10 @@ def main():
         for file in js_files:
             run(f"FRONTEND SYNTAX: {file.name}", [node, "--check", str(file)])
 
+        run("EXPLICIT FRONTEND NATIVE BRIDGE CONTRACT", [
+            node, str(ROOT / "desktop" / "windows" / "test_frontend_native_bridge.js")
+        ])
+
         print("\n========== NATIVE BRIDGE TESTS ==========", flush=True)
         sys.path.insert(0, str(ROOT))
         sys.path.insert(0, str(ROOT / "backend"))
@@ -44,21 +48,39 @@ def main():
         bridge = NativeBridge()
         for route in (
             "/api/health",
-            "/api/books",
+            "/api/books?translation=KJV",
             "/api/translations",
             "/api/settings",
             "/api/presentation",
             "/api/backgrounds",
         ):
             result = bridge.request(route, "GET")
-            if result is None:
-                raise RuntimeError(f"Native bridge returned no response: {route}")
-            if isinstance(result, dict) and result.get("success") is False:
+            if not isinstance(result, dict):
+                raise RuntimeError(f"Native bridge returned an invalid response: {route}: {result!r}")
+            if result.get("success") is False:
                 raise RuntimeError(f"Native bridge failed {route}: {result}")
+            if route == "/api/health" and result.get("success") is not True:
+                raise RuntimeError(f"Health route did not explicitly report success: {result}")
+            if route.startswith("/api/books") and not result.get("books"):
+                raise RuntimeError("Bible database returned no KJV books through the native bridge.")
             print(f"PASS: {route}", flush=True)
+
+        post = bridge.request(
+            "/api/bridge/diagnostic",
+            "POST",
+            {"challenge": "prebuild-acceptance-post"},
+        )
+        if not isinstance(post, dict) or post.get("success") is not True or post.get("challenge") != "prebuild-acceptance-post":
+            raise RuntimeError(f"Native bridge POST round-trip failed: {post!r}")
+        print("PASS: native bridge POST round-trip", flush=True)
 
         if not bridge.ready():
             raise RuntimeError("Native bridge reports backend not ready.")
+
+        if os.name == "nt":
+            run("REAL PYWEBVIEW FRONTEND-TO-BACKEND SMOKE TEST", [
+                sys.executable, "desktop/main.py", "--bridge-smoke-test",
+            ])
 
         print("\nALL PRE-BUILD ACCEPTANCE TESTS PASSED.", flush=True)
         return 0

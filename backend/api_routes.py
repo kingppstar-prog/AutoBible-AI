@@ -278,7 +278,21 @@ class APIHandler(BaseHTTPRequestHandler):
 
         try:
             data = self.read_json()
-            
+
+            # Non-mutating endpoint used by the packaged PyWebView bridge smoke test.
+            if path == "/api/bridge/diagnostic":
+                challenge = data.get("challenge") if isinstance(data, dict) else None
+                if not isinstance(challenge, str) or not challenge or len(challenge) > 128:
+                    return self.send_json({
+                        "success": False,
+                        "error": "A valid diagnostic challenge is required."
+                    }, 400)
+                return self.send_json({
+                    "success": True,
+                    "method": "POST",
+                    "challenge": challenge
+                })
+
             # Save and restore all frontend settings.
             if path == "/api/settings/all":
                 import json
