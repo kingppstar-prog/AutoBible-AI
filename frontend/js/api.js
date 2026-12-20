@@ -531,7 +531,28 @@
         return bytes;
     }
 
-    async function nativeRequest(url, init = {}) {
+    function normalizeBackendRoute(rawURL) {
+        // API routes must remain application routes. Resolving a leading-slash
+        // route against a file:// page turns /api/health into file:///D:/api/health
+        // on Windows, which is a page URL, not a backend URL.
+        if (typeof rawURL === "string" && rawURL.startsWith("/")) {
+            if (!rawURL.startsWith("/api/") || rawURL.startsWith("//")) {
+                throw new Error("Refusing non-backend route: " + rawURL);
+            }
+            return rawURL;
+        }
+
+        const url = rawURL instanceof URL
+            ? rawURL
+            : new URL(String(rawURL), window.location.href);
+
+        if (!isBackendRequest(url)) {
+            throw new Error("Refusing to send a non-backend URL through the native bridge: " + url.href);
+        }
+        return url.pathname + url.search;
+    }
+
+    async function nativeRequest(rawURL, init = {}) {
         const api = await waitForNativeBridge();
         const method = String(init.method || "GET").toUpperCase();
         let body = null;
@@ -545,7 +566,7 @@
             }
         }
 
-        const route = url.pathname + url.search;
+        const route = normalizeBackendRoute(rawURL);
         const result = await api.request(route, method, body);
         if (!result || typeof result !== "object" || Array.isArray(result)) {
             throw new Error("The Python backend returned an invalid response object.");
@@ -626,20 +647,11 @@
         available: getNativeAPI,
         // Explicit transport used by AutoBibleAPI.request in desktop mode.
         request(rawURL, init = {}) {
-            let url;
             try {
-                url = new URL(rawURL, window.location.href);
+                return nativeRequest(rawURL, init);
             } catch (error) {
-                return Promise.reject(new Error(
-                    "Invalid native backend URL: " + error.message
-                ));
+                return Promise.reject(error);
             }
-            if (!isBackendRequest(url)) {
-                return Promise.reject(new Error(
-                    "Refusing to send a non-backend URL through the native bridge: " + url.href
-                ));
-            }
-            return nativeRequest(url, init);
         }
     };
 
