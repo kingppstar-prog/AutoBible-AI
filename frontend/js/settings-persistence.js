@@ -2,11 +2,12 @@
 (() => {
   "use strict";
 
+  if (new URLSearchParams(location.search).has("autobibleProjector")) return;
   const STORAGE_KEY = "autobible-all-settings-v1";
 
   function findSettingsRoot() {
     const candidates = [
-      "#settingsPage", "#settingsPanel", "#settingsView",
+      "#settingsSection", "#settingsPage", "#settingsPanel", "#settingsView",
       "#settingsContent", "#settings", '[data-page="settings"]',
       ".settings-page", ".settings-panel"
     ];
@@ -122,8 +123,8 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
 
         const result = await window.AutoBibleAPI.post("/api/settings/all", { settings });
-        if (!result || !result.success) {
-          throw new Error(result.error || "Could not save settings.");
+        if (!result?.success) {
+          throw new Error(result?.error || "Could not save settings.");
         }
 
         button.textContent = "✓ Settings Saved";

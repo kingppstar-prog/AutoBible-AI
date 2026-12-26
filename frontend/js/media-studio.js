@@ -5,6 +5,7 @@
   window.__AUTOBIBLE_MEDIA_STUDIO__ = true;
 
   const $ = id => document.getElementById(id);
+  if (new URLSearchParams(location.search).has("autobibleProjector")) return;
   const DB_NAME = "autobible-media-library";
   const STORE = "media";
   let db;
@@ -109,6 +110,11 @@ mediaCss.rel = "stylesheet";
 mediaCss.href = "css/media-studio.css";
 document.head.appendChild(mediaCss);
 
+const workspaceFixCss = document.createElement("link");
+workspaceFixCss.rel = "stylesheet";
+workspaceFixCss.href = "css/easyworship-workspace-fix.css";
+document.head.appendChild(workspaceFixCss);
+
 
   function openDB() {
     return new Promise((resolve, reject) => {
@@ -178,6 +184,10 @@ document.head.appendChild(mediaCss);
   function clearLayer(layer) {
     if (!layer) return;
     const video = layer.querySelector("video");
+    const mediaElement = video || layer.querySelector("img");
+    if (mediaElement?.__autobibleSyncCleanup) {
+      mediaElement.__autobibleSyncCleanup();
+    }
     if (video) {
       video.pause();
       video.removeAttribute("src");
@@ -185,6 +195,12 @@ document.head.appendChild(mediaCss);
     }
     layer.replaceChildren();
     layer.classList.remove("visible");
+
+    if (layer === programLayer) {
+      document.dispatchEvent(new CustomEvent("autobible:program-media", {
+        detail: { media: null }
+      }));
+    }
 
     if (layer === previewLayer) {
       if (previewURL) URL.revokeObjectURL(previewURL);
@@ -368,6 +384,8 @@ document.head.appendChild(mediaCss);
     const duration = controls.querySelector(".media-duration");
     const loop = controls.querySelector(".media-loop-toggle");
     const mute = controls.querySelector(".media-mute-button");
+    const volumeSlider = controls.querySelector(".media-volume-slider");
+    const volumeValue = controls.querySelector(".media-volume-value");
 
     const updateMuteButton = () => {
       mute.textContent = element.muted ? "🔊 Unmute" : "🔇 Mute";
@@ -436,7 +454,8 @@ document.head.appendChild(mediaCss);
     const playbackState = selected.type === "video"
       ? {
           currentTime: previewVideo ? previewVideo.currentTime : 0,
-          playing: previewVideo ? !previewVideo.paused && !previewVideo.ended : true,
+          // Sending a video to Program is an explicit play action.
+          playing: true,
           loop: previewVideo ? previewVideo.loop : true,
           muted: previewVideo ? previewVideo.muted : false,
           volume: previewVideo ? previewVideo.volume : 1
@@ -453,47 +472,81 @@ document.head.appendChild(mediaCss);
 
     connectPlaybackControls(programElement, selected, true);
 
-    // Keep Preview and Program playback synchronized.
+    // Keep both operator monitors synchronized in both directions.
     if (previewVideo && programElement.tagName === "VIDEO") {
-      if (previewVideo.__autobibleSyncHandler) {
-        const old = previewVideo.__autobibleSyncHandler;
-        ["play", "pause", "seeking", "timeupdate"].forEach(name =>
-          previewVideo.removeEventListener(name, old)
-        );
-      }
+      [previewVideo, programElement].forEach(video => {
+        if (video.__autobibleSyncCleanup) video.__autobibleSyncCleanup();
+      });
 
       let syncing = false;
+      const pair = [
+        [previewVideo, programElement],
+        [programElement, previewVideo]
+      ];
+      const handlers = [];
 
-      const sync = event => {
-        if (syncing) return;
-        syncing = true;
-
-        if (event.type === "play" && programElement.paused) {
-          programElement.play().catch(() => {
-            notify("Program playback was blocked. Tap Play in Program controls.");
-          });
-        } else if (event.type === "pause" && !programElement.paused) {
-          programElement.pause();
-        } else if (
-          event.type === "seeking" ||
-          (event.type === "timeupdate" &&
-            Math.abs(programElement.currentTime - previewVideo.currentTime) > 0.4)
-        ) {
-          if (Number.isFinite(programElement.duration)) {
-            programElement.currentTime = Math.min(
-              previewVideo.currentTime,
-              Math.max(0, programElement.duration - 0.05)
-            );
+      pair.forEach(([source, target]) => {
+        const sync = event => {
+          if (syncing) return;
+          syncing = true;
+          try {
+            if (event.type === "play" && target.paused) {
+              target.play().catch(() => {});
+            } else if (event.type === "pause" && !target.paused) {
+              target.pause();
+            } else if (event.type === "seeking" || event.type === "timeupdate") {
+              if (Number.isFinite(source.duration) &&
+                  Number.isFinite(target.duration) &&
+                  Math.abs(target.currentTime - source.currentTime) > 0.3) {
+                target.currentTime = Math.min(
+                  source.currentTime,
+                  Math.max(0, target.duration - 0.05)
+                );
+              }
+            } else if (event.type === "volumechange") {
+              target.muted = source.muted;
+              target.volume = source.volume;
+            }
+          } finally {
+            requestAnimationFrame(() => { syncing = false; });
           }
-        }
+        };
+        ["play", "pause", "seeking", "timeupdate", "volumechange"].forEach(name => {
+          source.addEventListener(name, sync);
+          handlers.push([source, name, sync]);
+        });
+      });
 
-        syncing = false;
+      const cleanup = () => {
+        handlers.forEach(([source, name, handler]) =>
+          source.removeEventListener(name, handler)
+        );
+        previewVideo.__autobibleSyncCleanup = null;
+        programElement.__autobibleSyncCleanup = null;
       };
+      previewVideo.__autobibleSyncCleanup = cleanup;
+      programElement.__autobibleSyncCleanup = cleanup;
+    }
 
-      previewVideo.__autobibleSyncHandler = sync;
-      ["play", "pause", "seeking", "timeupdate"].forEach(name =>
-        previewVideo.addEventListener(name, sync)
+    // Start playback from the same user gesture that sends the media live.
+    if (programElement.tagName === "VIDEO") {
+      const publishPlaybackState = () => {
+        document.dispatchEvent(new CustomEvent("autobible:program-media-state", {
+          detail: {
+            currentTime: programElement.currentTime || 0,
+            playing: !programElement.paused && !programElement.ended,
+            loop: programElement.loop,
+            muted: programElement.muted,
+            volume: programElement.volume
+          }
+        }));
+      };
+      ["play", "pause", "seeking", "timeupdate", "volumechange"].forEach(name =>
+        programElement.addEventListener(name, publishPlaybackState)
       );
+      programElement.play().catch(() => {
+        notify("Program video is ready. Use the Program Play control if playback is blocked.");
+      });
     }
 
     blackScreen = false;
@@ -501,11 +554,29 @@ document.head.appendChild(mediaCss);
 
     const status = $("displayStatus");
     if (status) status.textContent = `Media live: ${selected.title}`;
+
+    document.dispatchEvent(new CustomEvent("autobible:program-media", {
+      detail: {
+        media: {
+          blob: selected.blob,
+          type: selected.type,
+          title: selected.title,
+          currentTime: programElement.tagName === "VIDEO" ? programElement.currentTime : 0,
+          playing: programElement.tagName === "VIDEO" && !programElement.paused,
+          loop: programElement.tagName === "VIDEO" ? programElement.loop : false,
+          muted: programElement.tagName === "VIDEO" ? programElement.muted : true,
+          volume: programElement.tagName === "VIDEO" ? programElement.volume : 0
+        }
+      }
+    }));
   }
 
   function renderLibrary() {
     const grid = $("mediaGrid");
     if (!grid) return;
+    grid.querySelectorAll("[data-object-url]").forEach(element => {
+      try { URL.revokeObjectURL(element.dataset.objectUrl); } catch (_) {}
+    });
     grid.replaceChildren();
 
     const filtered = items.filter(item =>
@@ -535,7 +606,9 @@ document.head.appendChild(mediaCss);
         : document.createElement("video");
 
       thumb.className = "media-thumb";
+      thumb.loading = "lazy";
       thumb.src = URL.createObjectURL(item.blob);
+      thumb.dataset.objectUrl = thumb.src;
       if (item.type === "video") {
         thumb.muted = true;
         thumb.preload = "metadata";
@@ -678,6 +751,51 @@ document.head.appendChild(mediaCss);
       notify("Could not delete this media item.");
     }
   }, true);
+
+  async function handleMediaDrop(event, target) {
+    event.preventDefault();
+    event.stopPropagation();
+    const transfer = event.dataTransfer;
+    const existingId = transfer?.getData("application/x-autobible-media");
+    if (existingId) {
+      const existing = items.find(entry => entry.id === existingId);
+      if (existing) {
+        selected = existing;
+        showPreview(existing);
+        if (target === "program") sendToProgram();
+        return;
+      }
+    }
+
+    const files = Array.from(transfer?.files || []);
+    const imported = [];
+    for (const file of files) {
+      const type = file.type.startsWith("video/")
+        ? "video" : file.type.startsWith("image/") ? "image" : "";
+      if (!type) continue;
+      const item = {
+        id: crypto.randomUUID(),
+        title: file.name.replace(/\.[^.]+$/, ""),
+        type,
+        blob: file,
+        createdAt: Date.now()
+      };
+      await save(item);
+      imported.push(item);
+    }
+
+    if (!imported.length) {
+      notify("Drop an image or video file onto the Preview or Program screen.");
+      return;
+    }
+
+    items = await getAll();
+    selected = imported[0];
+    renderLibrary();
+    showPreview(selected);
+    if (target === "program") sendToProgram();
+    notify(`${imported.length} file(s) added to the media library.`);
+  }
 
   function buildResourceUI() {
     ensurePlaybackControls();
@@ -868,15 +986,31 @@ document.head.appendChild(mediaCss);
       if ($("displayStatus")) $("displayStatus").textContent = "Media cleared from Program";
     });
 
-    programCanvas?.addEventListener("dragover", event => event.preventDefault());
-    programCanvas?.addEventListener("drop", event => {
-      event.preventDefault();
-      const id = event.dataTransfer.getData("application/x-autobible-media");
-      const item = items.find(entry => entry.id === id);
-      if (item) {
-        selected = item;
-        sendToProgram();
-      }
+    [previewCanvas, programCanvas].forEach(canvas => {
+      if (!canvas) return;
+      const target = canvas === programCanvas ? "program" : "preview";
+      canvas.addEventListener("dragenter", event => {
+        event.preventDefault();
+        canvas.classList.add("media-drop-target");
+      });
+      canvas.addEventListener("dragover", event => {
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      });
+      canvas.addEventListener("dragleave", event => {
+        if (!canvas.contains(event.relatedTarget)) {
+          canvas.classList.remove("media-drop-target");
+        }
+      });
+      canvas.addEventListener("drop", async event => {
+        canvas.classList.remove("media-drop-target");
+        try {
+          await handleMediaDrop(event, target);
+        } catch (error) {
+          console.error("[AutoBible] Media drop failed:", error);
+          notify("The dropped file could not be imported. Check file access and available storage.");
+        }
+      });
     });
 
     document.addEventListener("keydown", event => {
@@ -965,6 +1099,9 @@ document.head.appendChild(mediaCss);
   async function init() {
     try {
       db = await openDB();
+      try {
+        if (navigator.storage?.persist) await navigator.storage.persist();
+      } catch (_) {}
       items = await getAll();
       buildResourceUI();
 

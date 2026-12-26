@@ -42,8 +42,12 @@ def prepare_user_database():
 
 
 def initialize_backend():
-    """Initialize the backend inside this application process."""
+    """Initialize the backend and all optional API services in-process."""
 
+    from api_routes import APIHandler
+    from extended_services import install as install_extended_services
+
+    install_extended_services(APIHandler)
     prepare_user_database()
     database.initialize()
     translation_manager.initialize_translation_system()
@@ -306,6 +310,7 @@ def main():
             )
 
         initialize_backend()
+        native_bridge.projector_url = FRONTEND.as_uri() + "?autobibleProjector=1"
 
         # Verify actual backend functionality before showing the UI.
         if not native_bridge.ready():

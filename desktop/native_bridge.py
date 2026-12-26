@@ -24,8 +24,115 @@ class _ResponseCapture(APIHandler):
         pass
 
 
+
+
+def _secondary_monitor_bounds():
+    """Return the first extended Windows display rectangle, if one exists."""
+    import sys
+    if sys.platform != "win32":
+        return None
+
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", wintypes.DWORD),
+                ("rcMonitor", wintypes.RECT),
+                ("rcWork", wintypes.RECT),
+                ("dwFlags", wintypes.DWORD),
+            ]
+
+        monitors = []
+        callback_type = ctypes.WINFUNCTYPE(
+            wintypes.BOOL, wintypes.HANDLE, wintypes.HANDLE,
+            ctypes.POINTER(wintypes.RECT), wintypes.LPARAM
+        )
+
+        def collect(handle, _dc, _rect, _data):
+            info = MONITORINFO()
+            info.cbSize = ctypes.sizeof(MONITORINFO)
+            if ctypes.windll.user32.GetMonitorInfoW(handle, ctypes.byref(info)):
+                rect = info.rcMonitor
+                monitors.append({
+                    "x": rect.left,
+                    "y": rect.top,
+                    "width": rect.right - rect.left,
+                    "height": rect.bottom - rect.top,
+                    "primary": bool(info.dwFlags & 1),
+                })
+            return True
+
+        callback = callback_type(collect)
+        ctypes.windll.user32.EnumDisplayMonitors(None, None, callback, 0)
+        secondary = next((item for item in monitors if not item["primary"]), None)
+        if secondary and secondary["width"] > 0 and secondary["height"] > 0:
+            return secondary
+    except Exception:
+        return None
+    return None
+
+
 class NativeBridge:
-    """Expose existing backend routes directly to PyWebView."""
+    """Expose backend routes and native projector-window control to PyWebView."""
+
+    def __init__(self):
+        self.projector_url = None
+        self.projector_window = None
+
+    def open_projector(self):
+        if not self.projector_url:
+            return {"success": False, "error": "Projector URL has not been configured."}
+        try:
+            if self.projector_window is not None:
+                try:
+                    self.projector_window.show()
+                    self.projector_window.restore()
+                    self.projector_window.focus()
+                    return {"success": True, "reused": True}
+                except Exception:
+                    self.projector_window = None
+
+            import webview
+            monitor = _secondary_monitor_bounds()
+            options = {
+                "js_api": self,
+                "width": monitor["width"] if monitor else 1280,
+                "height": monitor["height"] if monitor else 720,
+                "min_size": (640, 360),
+                "resizable": True,
+                "background_color": "#000000",
+            }
+            if monitor:
+                options.update({
+                    "x": monitor["x"],
+                    "y": monitor["y"],
+                    "fullscreen": True,
+                })
+            self.projector_window = webview.create_window(
+                "AutoBible AI — Projector",
+                self.projector_url,
+                **options,
+            )
+            return {"success": True, "reused": False}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    def update_projector(self, payload):
+        """Deliver a projector update through the native window when channels are unavailable."""
+        try:
+            if self.projector_window is None:
+                return {"success": False, "error": "Projector window is not open."}
+            script = (
+                "window.AutoBibleReceiveProjectorUpdate("
+                + json.dumps(payload, ensure_ascii=False)
+                + ");"
+            )
+            self.projector_window.evaluate_js(script)
+            return {"success": True}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
 
     def request(self, path, method="GET", body=None):
         try:

@@ -7,6 +7,14 @@
   let channel = null;
   let projectorWindow = null;
   let observer = null;
+  let programMedia = null;
+  let projectorMediaUrl = null;
+  let projectorMediaSignature = "";
+  let projectorMediaState = null;
+  let nativeMediaDataUrl = null;
+  let nativeMediaBlob = null;
+  let nativeMediaSignature = null;
+  let nativeProjectorOpen = false;
 
   const $ = id => document.getElementById(id);
 
@@ -18,19 +26,177 @@
     card.setAttribute("aria-label", "Congregation Program Output");
   }
 
-  function sendProgram() {
-    const canvas = $("presentationCanvas");
-    if (!canvas || !channel || PROJECTOR) return;
-
-    channel.postMessage({
-      type: "PROGRAM_UPDATE",
-      html: canvas.outerHTML,
-      timestamp: Date.now()
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(reader.error || new Error("Could not read media for projector output."));
+      reader.readAsDataURL(blob);
     });
   }
 
+  async function sendProgramNative(payload) {
+    const api = window.pywebview?.api;
+    if (!nativeProjectorOpen || !api?.update_projector) return;
+    let pendingSignature = nativeMediaSignature;
+
+    if (programMedia?.blob) {
+      const signature = `${programMedia.title || ""}|${programMedia.type || ""}|${programMedia.blob.size || 0}`;
+      if (signature !== nativeMediaSignature || nativeMediaBlob !== programMedia.blob) {
+        const dataUrl = await blobToDataUrl(programMedia.blob);
+        payload.media = {
+          type: programMedia.type,
+          title: programMedia.title,
+          currentTime: programMedia.currentTime || 0,
+          playing: Boolean(programMedia.playing),
+          loop: Boolean(programMedia.loop),
+          muted: Boolean(programMedia.muted),
+          volume: Number(programMedia.volume) || 0,
+          dataUrl
+        };
+        pendingSignature = signature;
+        nativeMediaDataUrl = dataUrl;
+        nativeMediaBlob = programMedia.blob;
+      }
+    } else if (nativeMediaSignature !== "none") {
+      payload.media = null;
+      pendingSignature = "none";
+    }
+
+    const result = await api.update_projector(payload);
+    if (result?.success) {
+      nativeMediaSignature = pendingSignature;
+    } else {
+      nativeMediaSignature = null;
+      console.debug("[AutoBible] Native projector sync:", result?.error || "not ready");
+    }
+  }
+
+  function sendMediaState(state) {
+    const payload = { type: "PROGRAM_MEDIA_STATE", mediaState: state };
+    if (channel) {
+      try { channel.postMessage(payload); } catch (_) {}
+    }
+    if (nativeProjectorOpen && location.protocol === "file:" &&
+        window.pywebview?.api?.update_projector) {
+      window.pywebview.api.update_projector(payload).catch(error =>
+        console.debug("[AutoBible] Projector media-state sync:", error)
+      );
+    }
+  }
+
+  function sendProgram() {
+    const canvas = $("presentationCanvas");
+    if (!canvas || PROJECTOR) return;
+
+    const payload = {
+      type: "PROGRAM_UPDATE",
+      html: canvas.outerHTML,
+      mediaState: programMedia?.type === "video" ? {
+        currentTime: programMedia.currentTime || 0,
+        playing: Boolean(programMedia.playing),
+        loop: Boolean(programMedia.loop),
+        muted: Boolean(programMedia.muted),
+        volume: Number(programMedia.volume) || 0
+      } : null,
+      timestamp: Date.now()
+    };
+
+    if (channel) {
+      try {
+        channel.postMessage({ ...payload, media: programMedia });
+      } catch (error) {
+        console.warn("[AutoBible] BroadcastChannel projector sync failed:", error);
+      }
+    }
+    // file:// WebView windows can have opaque origins, so BroadcastChannel
+    // is not dependable there. Keep the native transport as a guaranteed fallback.
+    if (nativeProjectorOpen && location.protocol === "file:" &&
+        window.pywebview?.api?.update_projector) {
+      sendProgramNative(payload).catch(error =>
+        console.warn("[AutoBible] Native projector sync failed:", error)
+      );
+    } else if (!channel) {
+      sendProgramNative(payload).catch(error =>
+        console.warn("[AutoBible] Native projector sync failed:", error)
+      );
+    }
+  }
+
+  function applyProjectorMedia(media) {
+    if (!PROJECTOR) return;
+    const canvas = $("presentationCanvas");
+    if (!canvas) return;
+
+    canvas.querySelectorAll(".media-screen-layer").forEach(layer => layer.remove());
+    if (projectorMediaUrl) {
+      URL.revokeObjectURL(projectorMediaUrl);
+      projectorMediaUrl = null;
+    }
+    projectorMediaSignature = "";
+    projectorMediaState = media || null;
+    if (!media?.blob && !media?.dataUrl) return;
+
+    let mediaBlob = media.blob || null;
+    if (!mediaBlob && media.dataUrl) {
+      const comma = media.dataUrl.indexOf(",");
+      const header = media.dataUrl.slice(0, comma);
+      const binary = atob(media.dataUrl.slice(comma + 1));
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index++) {
+        bytes[index] = binary.charCodeAt(index);
+      }
+      const mime = header.match(/^data:([^;]+)/)?.[1] || "application/octet-stream";
+      mediaBlob = new Blob([bytes], {type: mime});
+    }
+
+    const layer = document.createElement("div");
+    layer.className = "media-screen-layer visible projector-media-layer";
+    layer.style.cssText = "position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden;pointer-events:none;";
+    const element = media.type === "video"
+      ? document.createElement("video")
+      : document.createElement("img");
+    projectorMediaUrl = URL.createObjectURL(mediaBlob);
+    projectorMediaSignature = `${media.title || ""}|${media.type || ""}|${mediaBlob.size || 0}`;
+    element.src = projectorMediaUrl;
+    element.style.cssText = "width:100%;height:100%;object-fit:contain;";
+    if (media.type === "video") {
+      element.muted = true;
+      element.loop = Boolean(media.loop);
+      element.playsInline = true;
+      element.addEventListener("loadedmetadata", () => {
+        if (Number.isFinite(media.currentTime)) {
+          try { element.currentTime = Math.max(0, media.currentTime); } catch (_) {}
+        }
+        if (media.playing) element.play().catch(() => {});
+      }, {once:true});
+    }
+    layer.appendChild(element);
+    canvas.appendChild(layer);
+  }
+
+  function syncProjectorMediaState(state) {
+    if (!PROJECTOR || !state) return;
+    const video = $("presentationCanvas")?.querySelector(".projector-media-layer video");
+    if (!video) return;
+    if (Number.isFinite(state.currentTime) &&
+        Math.abs(video.currentTime - state.currentTime) > 0.45) {
+      try { video.currentTime = Math.max(0, state.currentTime); } catch (_) {}
+    }
+    video.loop = Boolean(state.loop);
+    video.muted = Boolean(state.muted);
+    if (Number.isFinite(state.volume)) video.volume = Math.max(0, Math.min(1, state.volume));
+    if (state.playing && video.paused) video.play().catch(() => {});
+    if (!state.playing && !video.paused) video.pause();
+  }
+
   function receiveProgram(message) {
-    if (!PROJECTOR || !message || message.type !== "PROGRAM_UPDATE") return;
+    if (!PROJECTOR || !message) return;
+    if (message.type === "PROGRAM_MEDIA_STATE") {
+      syncProjectorMediaState(message.mediaState);
+      return;
+    }
+    if (message.type !== "PROGRAM_UPDATE") return;
     const current = $("presentationCanvas");
     if (!current || !message.html) return;
 
@@ -39,12 +205,28 @@
     if (!incoming) return;
 
     current.replaceWith(document.importNode(incoming, true));
+    if (Object.prototype.hasOwnProperty.call(message, "media")) {
+      applyProjectorMedia(message.media);
+    } else {
+      applyProjectorMedia(projectorMediaState);
+    }
+    syncProjectorMediaState(message.mediaState);
     document.dispatchEvent(new CustomEvent("autobible:projector-updated"));
   }
 
+  window.AutoBibleReceiveProjectorUpdate = payload => {
+    receiveProgram(payload);
+  };
+
   function setupChannel() {
     if (!("BroadcastChannel" in window)) return;
-    channel = new BroadcastChannel(CHANNEL_NAME);
+    try {
+      channel = new BroadcastChannel(CHANNEL_NAME);
+    } catch (error) {
+      console.warn("[AutoBible] BroadcastChannel is unavailable for this app origin:", error);
+      channel = null;
+      return;
+    }
     channel.onmessage = event => {
       if (event.data?.type === "REQUEST_PROGRAM") {
         sendProgram();
@@ -84,7 +266,30 @@
     sendProgram();
   }
 
-  function openProjector() {
+  async function openProjector() {
+    // PyWebView does not reliably implement window.open; ask its native host
+    // to create a real second top-level window when available.
+    if (window.pywebview?.api?.open_projector) {
+      try {
+        const result = await window.pywebview.api.open_projector();
+        if (result?.success) {
+          nativeProjectorOpen = true;
+          if (!result.reused) {
+            nativeMediaSignature = null;
+            nativeMediaBlob = null;
+            nativeMediaDataUrl = null;
+          }
+          [100, 350, 800, 1600, 2600].forEach(delay =>
+            setTimeout(sendProgram, delay)
+          );
+          return;
+        }
+        console.warn("[AutoBible] Native projector window could not open:", result?.error);
+      } catch (error) {
+        console.warn("[AutoBible] Native projector request failed:", error);
+      }
+    }
+
     const url = new URL(location.href);
     url.searchParams.set("autobibleProjector", "1");
 
@@ -336,7 +541,23 @@
     document.addEventListener("keydown", handleKeys, true);
 
     // Keep the projector synchronized after explicit presentation actions.
+    document.addEventListener("autobible:program-media-state", event => {
+      if (!programMedia || programMedia.type !== "video") return;
+      Object.assign(programMedia, event.detail || {});
+      sendMediaState(event.detail || {});
+    });
+    document.addEventListener("autobible:program-media", event => {
+      programMedia = event.detail?.media || null;
+      nativeMediaSignature = null;
+      nativeMediaBlob = null;
+      nativeMediaDataUrl = null;
+      setTimeout(sendProgram, 50);
+    });
     document.addEventListener("autobible:clear-program-media", () => {
+      programMedia = null;
+      nativeMediaSignature = null;
+      nativeMediaBlob = null;
+      nativeMediaDataUrl = null;
       setTimeout(sendProgram, 50);
     });
     document.addEventListener("autobible:projector-sync", sendProgram);

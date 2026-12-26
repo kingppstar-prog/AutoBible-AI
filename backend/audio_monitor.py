@@ -15,6 +15,7 @@ _state = {
     "started_at": None,
     "last_audio_at": None,
     "chunks_received": 0,
+    "signal_level": 0,
     "last_transcript": "",
     "last_error": None,
 }
@@ -32,6 +33,7 @@ def start(source="default", source_type=None):
             "started_at": time.time(),
             "last_audio_at": None,
             "chunks_received": 0,
+            "signal_level": 0,
             "last_error": None,
         })
         return status()
@@ -42,16 +44,29 @@ def stop():
         _state["monitoring"] = False
         _state["capture_active"] = False
         _state["waiting_for_audio"] = False
+        _state["signal_level"] = 0
         _state["started_at"] = None
         return status()
 
 
 def update_audio_chunk(audio_bytes=None, sample_rate=None):
+    level = 0
+    if audio_bytes:
+        try:
+            import numpy as np
+            samples = np.frombuffer(audio_bytes, dtype="<i2").astype(np.float32)
+            if samples.size:
+                rms = float(np.sqrt(np.mean(np.square(samples))))
+                level = max(0, min(100, int(round(rms / 32768.0 * 420))))
+        except Exception:
+            level = 0
+
     with _LOCK:
         _state["audio_received"] = True
         _state["waiting_for_audio"] = False
         _state["last_audio_at"] = time.time()
         _state["chunks_received"] += 1
+        _state["signal_level"] = level
         return status()
 
 

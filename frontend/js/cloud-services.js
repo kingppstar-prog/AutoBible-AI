@@ -3,6 +3,7 @@
 (() => {
   "use strict";
 
+  if (new URLSearchParams(location.search).has("autobibleProjector")) return;
   const API = window.AutoBibleAPI;
   
 

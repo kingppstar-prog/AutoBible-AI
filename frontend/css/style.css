@@ -3261,3 +3261,54 @@ body {
 .diagnostic-good { color: #269b63; }
 .diagnostic-bad { color: #d65b5b; }
 .diagnostic-wait { color: #b58a35; }
+
+
+
+/* AUTOBIBLE 16:9 PRESENTATION PATCH */
+.preview-screen,
+.live-screen {
+  width: 100%;
+  aspect-ratio: 16 / 9 !important;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 0;
+  flex: 0 0 auto !important;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Keep the two presentation monitors aligned. */
+.presentation-workspace {
+  align-items: start;
+  min-width: 0;
+}
+
+/* Long resource lists scroll inside their own area. */
+#scriptureList,
+.scripture-list {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Scripture content must remain inside the presentation canvas. */
+#manualPreview,
+#aiPreview,
+#audienceScripture {
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  transform-origin: center center;
+}
+
+/* Preserve landscape screens on smaller displays. */
+@media (max-width: 760px) {
+  .preview-screen,
+  .live-screen {
+    width: 100%;
+    aspect-ratio: 16 / 9 !important;
+    height: auto !important;
+  }
+}

@@ -2,6 +2,7 @@
 (() => {
   "use strict";
 
+  if (new URLSearchParams(location.search).has("autobibleProjector")) return;
   if (window.__AUTO_BIBLE_AUDIO_DIAGNOSTICS__) return;
   window.__AUTO_BIBLE_AUDIO_DIAGNOSTICS__ = true;
 
@@ -105,13 +106,20 @@
         return row(name, "Status not reported", "wait");
       }
 
+      const status = String(item?.status || "").toUpperCase();
       const available = item === true ||
         item?.available === true ||
-        item?.ready === true;
+        item?.ready === true ||
+        item?.installed === true ||
+        ["ACTIVE", "READY", "READY_TO_LOAD"].includes(status);
+
+      const label = available
+        ? (status === "ACTIVE" ? "Active" : status === "READY_TO_LOAD" ? "Installed · ready to load" : "Ready")
+        : item?.error || item?.status || "Unavailable";
 
       return row(
         name,
-        available ? "Ready" : item?.error || "Unavailable",
+        label,
         available ? "good" : "bad"
       );
     }).join("");

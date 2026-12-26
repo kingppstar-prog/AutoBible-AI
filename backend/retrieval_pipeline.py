@@ -16,6 +16,38 @@ from biblical_context import search_biblical_context
 from semantic_context import semantic_search
 
 
+_SCRIPTURE_INTENT_PATTERNS = (
+    r"\b(?:turn to|open to|go to|read from|look at)\s+(?:the\s+)?(?:book of\s+)?",
+    r"\b(?:what|which)\s+(?:does|do)\s+(?:the\s+)?(?:bible|scripture|word of god)\s+(?:say|teach|tell)\b",
+    r"\b(?:the\s+)?(?:bible|scripture|word of god)\s+(?:says|teaches|tells us|mentions)\b",
+    r"\b(?:bible|scripture)\s+(?:passage|verse|reference)\s+(?:about|on|for)\b",
+    r"\b(?:passage|scripture|verse)\s+(?:about|on|for)\b",
+    r"\b(?:according to|as written in)\s+(?:the\s+)?(?:bible|scripture)\b",
+    r"\b(?:chapter and verse|bible reference|scripture reference)\b",
+    r"\b(?:david and goliath|good samaritan|prodigal son|noah['’]?s ark|feeding of the five thousand|crossing of the red sea|ten commandments)\b",
+)
+
+
+def has_scripture_search_intent(text):
+    """Require a Scripture-specific cue for broad topical retrieval.
+
+    Explicit book/chapter/verse references are always eligible. General sermon
+    words such as 'faith', 'Jesus' or 'hope' alone are not search commands.
+    """
+    value = str(text or "").strip()
+    if not value:
+        return False
+    try:
+        if extract_references(value):
+            return True
+    except Exception:
+        pass
+
+    import re
+    return any(re.search(pattern, value, re.IGNORECASE)
+               for pattern in _SCRIPTURE_INTENT_PATTERNS)
+
+
 def _supported_call(function, query, extra=None):
     """Call a retrieval function with only supported keyword arguments."""
     extra = extra or {}

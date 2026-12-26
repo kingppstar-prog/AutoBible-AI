@@ -8,6 +8,7 @@
   <title>AutoBible AI — Operator Studio</title>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/stage-c-projector.css">
+<link rel="stylesheet" href="css/easyworship-workspace-fix.css">
 </head>
 <body>
 
@@ -169,6 +170,11 @@
           <button id="stopListeningButton" class="secondary-button" disabled>
             Stop listening
           </button>
+          <div class="ai-audio-meter" id="aiAudioMeter" aria-label="Live microphone level">
+            <span class="ai-audio-meter-label">MIC LEVEL</span>
+            <div class="ai-audio-meter-track"><span id="aiAudioMeterFill"></span></div>
+            <span id="aiAudioMeterValue">0%</span>
+          </div>
         </div>
 
         <div class="audio-device-status" id="audioDeviceStatus">
@@ -202,6 +208,12 @@
             <span id="previewStatus" class="state-tag">Standby</span>
           </div>
 
+          <div class="manual-verse-list" id="manualPreviewList" hidden>
+            <div class="manual-verse-list-heading">PREVIEW LIST <span id="manualPreviewCount">0 verses</span></div>
+            <div class="manual-verse-list-items" id="manualPreviewItems">
+              <span class="manual-verse-empty">Select Scripture in the Bible navigator.</span>
+            </div>
+          </div>
           <div class="presentation-screen preview-screen" id="previewCanvas">
             <div class="screen-content" id="previewContent">
               <div id="manualPreview" class="preview-scripture">
@@ -244,6 +256,12 @@
             </span>
           </div>
 
+          <div class="manual-verse-list program-verse-list" id="programVerseList" hidden>
+            <div class="manual-verse-list-heading">PROGRAM LIST <span id="programVerseCount">0 verses</span></div>
+            <div class="manual-verse-list-items" id="programVerseItems">
+              <span class="manual-verse-empty">Nothing is live yet.</span>
+            </div>
+          </div>
           <div class="presentation-screen live-screen" id="presentationCanvas">
             <div class="screen-content" id="audienceContent">
               <div class="audience-brand" id="audienceBrand">
@@ -563,6 +581,16 @@
     
   </div>
 
+  <section class="explore-ai-search" aria-labelledby="exploreAiHeading">
+    <div class="explore-search-heading">
+      <h3 id="exploreAiHeading">Ask AI about Scripture</h3>
+      <p>Ask a Bible question and receive a Scripture-based answer.</p>
+    </div>
+    <textarea id="askAIQuestion" rows="3" placeholder="Ask a Bible question, e.g. What does Scripture teach about forgiveness?"></textarea>
+    <button id="askAIButton" class="primary-button" type="button">Ask AI</button>
+    <div id="askAIAnswer" class="explore-ai-answer" aria-live="polite"></div>
+  </section>
+
   <div class="explore-search-heading">
     <h3>Scripture Search</h3>
     <p>Find Bible passages by reference, topic or keyword.</p>
@@ -650,5 +678,7 @@
   <script src="js/settings-persistence.js"></script>
 <script src="js/cloud-services.js"></script>
   <script src="js/stage-c-controls.js"></script>
-<script src="js/audio_diagnostics.js"></script>\n</body>
+<script src="js/audio_diagnostics.js"></script>
+
+</body>
 </html>

@@ -76,6 +76,7 @@
     audioTestTimer: null,
     audioMeterFrame: null,
     audioContext: null,
+    aiMeterTimer: null,
     lastAutoProjectedReference: ""
   };
 
@@ -413,16 +414,16 @@
   /* Photographic backgrounds: built-in library and persistent custom uploads */
 
   const BUILT_IN_PHOTO_BACKGROUNDS = [
-    { id: "photo-mountains", sourceUrl: "/backgrounds/01-mountain-landscape.jpg", label: "Mountain landscape" },
-    { id: "photo-stars", sourceUrl: "/backgrounds/02-starry-mountains.jpg", label: "Starry mountains" },
-    { id: "photo-ocean", sourceUrl: "/backgrounds/03-ocean-waves.jpg", label: "Ocean waves" },
-    { id: "photo-forest", sourceUrl: "/backgrounds/04-forest.jpg", label: "Forest" },
-    { id: "photo-clouds", sourceUrl: "/backgrounds/05-dramatic-clouds.jpg", label: "Dramatic clouds" },
-    { id: "photo-sunset", sourceUrl: "/backgrounds/06-golden-sunrise.jpg", label: "Golden sunrise" },
-    { id: "photo-bible", sourceUrl: "/backgrounds/07-bible-and-study.jpg", label: "Bible and study" },
-    { id: "photo-nature", sourceUrl: "/backgrounds/08-nature-landscape.jpg", label: "Nature landscape" },
-    { id: "photo-church", sourceUrl: "/backgrounds/09-church-interior.jpg", label: "Church interior" },
-    { id: "photo-desert", sourceUrl: "/backgrounds/10-desert-landscape.jpg", label: "Desert landscape" }
+    { id: "photo-mountains", sourceUrl: "backgrounds/01-mountain-landscape.jpg", label: "Mountain landscape" },
+    { id: "photo-stars", sourceUrl: "backgrounds/02-starry-mountains.jpg", label: "Starry mountains" },
+    { id: "photo-ocean", sourceUrl: "backgrounds/03-ocean-waves.jpg", label: "Ocean waves" },
+    { id: "photo-forest", sourceUrl: "backgrounds/04-forest.jpg", label: "Forest" },
+    { id: "photo-clouds", sourceUrl: "backgrounds/05-dramatic-clouds.jpg", label: "Dramatic clouds" },
+    { id: "photo-sunset", sourceUrl: "backgrounds/06-golden-sunrise.jpg", label: "Golden sunrise" },
+    { id: "photo-bible", sourceUrl: "backgrounds/07-bible-and-study.jpg", label: "Bible and study" },
+    { id: "photo-nature", sourceUrl: "backgrounds/08-nature-landscape.jpg", label: "Nature landscape" },
+    { id: "photo-church", sourceUrl: "backgrounds/09-church-interior.jpg", label: "Church interior" },
+    { id: "photo-desert", sourceUrl: "backgrounds/10-desert-landscape.jpg", label: "Desert landscape" }
   ];
 
   state.photoBackgrounds = state.photoBackgrounds || [];
@@ -447,6 +448,25 @@
   }
 
   
+async function resolvePhotoBackgroundUrl(url) {
+  if (!url) return "";
+  if (location.protocol === "file:" && url.startsWith("/api/backgrounds/image/")) {
+    const response = await API.request(url);
+    if (response?._binary && response.data) {
+      const binary = atob(response.data);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index++) {
+        bytes[index] = binary.charCodeAt(index);
+      }
+      return URL.createObjectURL(new Blob([bytes], {
+        type: response.content_type || "image/jpeg"
+      }));
+    }
+    throw new Error(response?.error || "The desktop host could not read the saved background image.");
+  }
+  return /^https?:/i.test(url) ? url : new URL(url, document.baseURI).href;
+}
+
 async function loadBackendPhotoLibrary() {
   try {
     const payload = await API.get("/api/backgrounds");
@@ -487,9 +507,7 @@ async function loadBackendPhotoLibrary() {
         ...raw,
         id: String(id),
         label: raw.label || raw.name || "Uploaded background",
-        sourceUrl: url.startsWith("http")
-          ? url
-          : new URL(url, location.origin).href,
+        sourceUrl: await resolvePhotoBackgroundUrl(url),
         kind: "backend",
         backendManaged: true
       };
@@ -1606,30 +1624,37 @@ async function uploadPhotoBackgrounds(files) {
   }
 
 
-  // Automatically fit long Scripture text inside presentation screens.
-  function fitScriptureToScreen(textElement, canvas, ratio = 0.64) {
+  // Fit every Scripture passage inside the fixed 16:9 worship canvas.
+  // Width and height are measured together so long verses never spill out.
+  function fitScriptureToScreen(textElement, canvas, ratio = 0.78) {
     if (!textElement || !canvas) return;
 
     requestAnimationFrame(() => {
-      const original = parseFloat(
-        getComputedStyle(textElement).fontSize
-      ) || 28;
-
+      const original = Number(textElement.dataset.baseFontSize) ||
+        parseFloat(getComputedStyle(textElement).fontSize) || 28;
+      textElement.dataset.baseFontSize = String(original);
       textElement.style.maxHeight = "none";
       textElement.style.overflow = "visible";
-      textElement.style.fontSize = original + "px";
+      textElement.style.width = "100%";
+      textElement.style.boxSizing = "border-box";
 
-      const available = Math.max(60, canvas.clientHeight * ratio);
+      const availableHeight = Math.max(48, canvas.clientHeight * ratio);
+      const availableWidth = Math.max(80, canvas.clientWidth * 0.92);
       let size = original;
+      textElement.style.fontSize = size + "px";
 
+      let guard = 0;
       while (
-        textElement.scrollHeight > available &&
-        size > 12
+        (textElement.scrollHeight > availableHeight ||
+         textElement.scrollWidth > availableWidth) &&
+        size > 8 && guard++ < 80
       ) {
         size -= 1;
         textElement.style.fontSize = size + "px";
       }
 
+      textElement.style.maxHeight = availableHeight + "px";
+      textElement.style.overflow = "hidden";
       textElement.dataset.autoFitted = "true";
     });
   }
@@ -1651,8 +1676,49 @@ async function uploadPhotoBackgrounds(files) {
 
   window.addEventListener("resize", fitAllPresentationText);
 
+  function renderVerseList(panelId, passage) {
+    const panel = $(panelId);
+    if (!panel) return;
+    const itemsId = panelId === "manualPreviewList"
+      ? "manualPreviewItems" : "programVerseItems";
+    const countId = panelId === "manualPreviewList"
+      ? "manualPreviewCount" : "programVerseCount";
+    const list = $(itemsId);
+    if (!list) return;
+    const verses = passage?.verses || [];
+    const count = $(countId);
+    if (count) count.textContent = `${verses.length} ${verses.length === 1 ? "verse" : "verses"}`;
+    list.replaceChildren();
+
+    if (!verses.length) {
+      const empty = document.createElement("span");
+      empty.className = "manual-verse-empty";
+      empty.textContent = panelId === "manualPreviewList"
+        ? "Select Scripture in the Bible navigator."
+        : "Nothing is live yet.";
+      list.append(empty);
+      return;
+    }
+
+    const activeVerse = Number(passage.activeVerseIndex || 0);
+    verses.forEach((verse, index) => {
+      const row = document.createElement("div");
+      row.className = "manual-verse-row" + (index === activeVerse ? " active" : "");
+      const reference = document.createElement("strong");
+      const book = verse.book_name || verse.book || passage.reference || "Scripture";
+      const chapter = verse.chapter || "";
+      const number = verse.verse ?? verse.verse_number ?? (index + 1);
+      reference.textContent = chapter ? `${book} ${chapter}:${number}` : `${book}`;
+      const text = document.createElement("span");
+      text.textContent = verse.text ?? verse.verse_text ?? verse.content ?? "";
+      row.append(reference, text);
+      list.append(row);
+    });
+  }
+
   function renderPreview(element, passage) {
     if (!element || !passage) return;
+    if (element.id === "manualPreview") renderVerseList("manualPreviewList", passage);
 
     element.replaceChildren();
 
@@ -2163,6 +2229,10 @@ async function uploadPhotoBackgrounds(files) {
     const reference = passage.reference || refName(passage.verses);
     const translation = passage.translation || "KJV";
 
+    // A Scripture presentation replaces media on both screens; no manual clear is required.
+    document.dispatchEvent(new CustomEvent("autobible:clear-program-media"));
+    renderVerseList("programVerseList", passage);
+
     // Show the approved passage immediately, before waiting for the server.
     applyPresentationPreferences("both");
     mirrorPreviewToLive(passage);
@@ -2203,6 +2273,7 @@ async function uploadPhotoBackgrounds(files) {
         (Array.isArray(data?.verses) ? data : null);
 
       if (!audience?.verses?.length) {
+        renderVerseList("programVerseList", null);
         say("audienceReference", "");
         say("audienceScripture", "");
         say("audienceTranslation", "");
@@ -2220,6 +2291,7 @@ async function uploadPhotoBackgrounds(files) {
         reference: refName(audience.verses)
       };
 
+      renderVerseList("programVerseList", restoredPassage);
       mirrorPreviewToLive(restoredPassage);
       applyPresentationPreferences("both");
       fitAllPresentationText();
@@ -2233,6 +2305,7 @@ async function uploadPhotoBackgrounds(files) {
     localStorage.setItem("autobible-display-cleared", "1");
 
     // Clear the audience foreground without deleting its permanent DOM nodes.
+    renderVerseList("programVerseList", null);
     const scripture = $("audienceScripture");
     const reference = $("audienceReference");
     const translation = $("audienceTranslation");
@@ -2277,6 +2350,8 @@ async function uploadPhotoBackgrounds(files) {
 
     $("presentManualButton").hidden = mode !== "manual";
     $("presentAIButton").hidden = mode !== "ai";
+    if ($("manualPreviewList")) $("manualPreviewList").hidden = mode !== "manual";
+    if ($("programVerseList")) $("programVerseList").hidden = mode !== "manual";
   }
 
   function showSection(section) {
@@ -2870,6 +2945,8 @@ async function uploadPhotoBackgrounds(files) {
       if (available) {
         const running = runtime?.running === true || runtime?.active === true || runtime?.listening === true;
         state.audioRunning = running;
+        if (running) startAiAudioMeter();
+        else stopAiAudioMeter();
         setAiStatus(running ? "AI Active · Listening" : "AI inactive", running);
         if ($("startListeningButton")) {
           $("startListeningButton").disabled = running;
@@ -2900,6 +2977,31 @@ async function uploadPhotoBackgrounds(files) {
     await loadAudio();
   }
 
+  async function refreshAiAudioMeter() {
+    if (!state.audioRunning) return;
+    try {
+      const data = await API.get("/api/audio/meter");
+      const level = Math.max(0, Math.min(100, Number(data.signal_level) || 0));
+      if ($("aiAudioMeterFill")) $("aiAudioMeterFill").style.width = `${level}%`;
+      if ($("aiAudioMeterValue")) $("aiAudioMeterValue").textContent = `${level}%`;
+      $("aiAudioMeter")?.classList.toggle("is-speaking", level > 5);
+    } catch (_) {}
+  }
+
+  function startAiAudioMeter() {
+    if (state.aiMeterTimer) clearInterval(state.aiMeterTimer);
+    refreshAiAudioMeter();
+    state.aiMeterTimer = setInterval(refreshAiAudioMeter, 350);
+  }
+
+  function stopAiAudioMeter() {
+    if (state.aiMeterTimer) clearInterval(state.aiMeterTimer);
+    state.aiMeterTimer = null;
+    if ($("aiAudioMeterFill")) $("aiAudioMeterFill").style.width = "0%";
+    if ($("aiAudioMeterValue")) $("aiAudioMeterValue").textContent = "0%";
+    $("aiAudioMeter")?.classList.remove("is-speaking");
+  }
+
   async function startAudio() {
     const source = $("audioSource")?.value;
 
@@ -2925,6 +3027,7 @@ async function uploadPhotoBackgrounds(files) {
       $("startListeningButton").textContent = "✳ AI Active";
 
       say("settingsAudioStatus", "Listening");
+      startAiAudioMeter();
     } catch (err) {
       setAiStatus(err.message || "Could not activate AI");
       error(err);
@@ -2945,6 +3048,7 @@ async function uploadPhotoBackgrounds(files) {
 
       setAiStatus("AI inactive");
       say("settingsAudioStatus", "Available");
+      stopAiAudioMeter();
     } catch (err) {
       error(err);
     }
@@ -2968,76 +3072,106 @@ async function uploadPhotoBackgrounds(files) {
 
   /* Recognition */
 
+  function detectedReference(item) {
+    if (!item) return "";
+    const raw = item.raw_reference && typeof item.raw_reference === "object"
+      ? item.raw_reference : {};
+    if (typeof item.reference === "string" && item.reference.trim()) return item.reference.trim();
+    if (typeof item.ref === "string" && item.ref.trim()) return item.ref.trim();
+
+    const bookNumber = Number(item.book_number || raw.book_number || 0);
+    const book = item.book_name || item.book || raw.book_name ||
+      raw.book || (bookNumber > 0 ? state.books[bookNumber - 1] : "");
+    const chapter = item.chapter || raw.chapter;
+    const verse = item.verse ?? item.verse_number ?? raw.verse;
+    const endVerse = item.end_verse ?? item.verse_end ?? raw.end_verse;
+    if (!book || !chapter) return "";
+    return `${book} ${chapter}${verse ? `:${verse}${endVerse && endVerse !== verse ? `-${endVerse}` : ""}` : ""}`;
+  }
+
   async function transcript(text) {
     if (!text?.trim()) return;
-
     say("transcript", text);
-
     if (!state.preferences.verse_recognition) return;
 
     try {
-      const data = await API.detect(
-        text,
-        $("manualTranslation")?.value
-      );
-
+      const data = await API.detect(text, $("manualTranslation")?.value);
       const container = $("aiSuggestions");
+      if (!container) return;
       container.replaceChildren();
 
-      const suggestions =
-        data.suggestions || data.candidates || data.results || [];
+      const suggestions = Array.isArray(data.suggestions)
+        ? data.suggestions
+        : Array.isArray(data.candidates)
+          ? data.candidates
+          : Array.isArray(data.results)
+            ? data.results
+            : [];
+      const primary = data.primary_candidate;
+      if (primary && !suggestions.some(item =>
+        detectedReference(item) && detectedReference(item) === detectedReference(primary)
+      )) suggestions.unshift(primary);
 
-      say("recognitionCount", `${suggestions.length} detections`);
+      const usable = suggestions
+        .map(item => ({ item, reference: detectedReference(item) }))
+        .filter(entry => entry.reference)
+        .slice(0, 6);
 
-      if (!suggestions.length) {
-        container.textContent = "No matching scripture detected yet.";
+      say("recognitionCount", `${usable.length} detected references`);
+
+      if (!usable.length) {
+        container.textContent = "No clear Bible reference detected. Mention a Scripture reference or a Bible passage explicitly to search.";
         return;
       }
 
-      suggestions.slice(0, 6).forEach(item => {
+      usable.forEach(({item, reference}) => {
         const button = document.createElement("button");
-        const reference =
-          item.reference || item.ref || item.book_name || "Scripture suggestion";
-
+        button.type = "button";
         button.className = "ai-suggestion";
         button.textContent = reference;
-
-        button.onclick = async () => {
-          const translation =
-            item.translation || $("manualTranslation").value;
-
-          const result = await API.preview(reference, translation);
-          const verses = versesFrom(result);
-
-          if (result.success === false || !verses.length) return;
-
-          state.aiPreview = {
-            verses,
-            translation,
-            reference
-          };
-
-          renderPreview($("aiPreview"), state.aiPreview);
-          if (state.preferences.automatic_projection) {
-            await present(state.aiPreview);
+        button.title = `Load ${reference} into Preview`;
+        button.addEventListener("click", async () => {
+          const translation = item.translation || $("manualTranslation")?.value || "KJV";
+          try {
+            const result = await API.preview(reference, translation);
+            const verses = versesFrom(result);
+            if (result.success === false || !verses.length) {
+              status(`Could not load ${reference} into Preview.`);
+              return;
+            }
+            state.aiPreview = { verses, translation, reference };
+            renderPreview($("aiPreview"), state.aiPreview);
+            status(`${reference} loaded into AI Preview.`);
+            if (state.preferences.automatic_projection) {
+              await present(state.aiPreview);
+            }
+          } catch (error) {
+            status(`Could not load ${reference}: ${error.message}`);
           }
-        };
-
+        });
         container.append(button);
       });
 
-      if (state.preferences.automatic_projection && suggestions.length) {
-        const first = suggestions[0];
-        const reference = first.reference || first.ref || first.book_name || "";
+      if (state.preferences.automatic_projection && usable.length) {
+        const first = usable[0];
+        const reference = first.reference;
         if (reference && reference !== state.lastAutoProjectedReference) {
-          const translation = first.translation || $("manualTranslation").value;
+          const translation = first.item.translation || $("manualTranslation")?.value || "KJV";
           const result = await API.preview(reference, translation);
           const verses = versesFrom(result);
           if (result.success !== false && verses.length) {
             state.aiPreview = { verses, translation, reference };
             state.lastAutoProjectedReference = reference;
             renderPreview($("aiPreview"), state.aiPreview);
-            await present(state.aiPreview);
+            if (data.projection?.audience_updated) {
+              document.dispatchEvent(new CustomEvent("autobible:clear-program-media"));
+              renderVerseList("programVerseList", state.aiPreview);
+              mirrorPreviewToLive(state.aiPreview);
+              applyPresentationPreferences("both");
+              fitAllPresentationText();
+            } else {
+              status(`${reference} detected. Review it in Preview before presenting.`);
+            }
           }
         }
       }
@@ -3332,6 +3466,9 @@ async function uploadPhotoBackgrounds(files) {
 
 
   async function init() {
+    // The dedicated projector window only mirrors Program output. Do not
+    // initialize Bible navigation, audio, settings or background services there.
+    if (new URLSearchParams(location.search).has("autobibleProjector")) return;
     setupBibleDropdowns();
     bind();
     restorePreferenceControls();
@@ -3459,6 +3596,7 @@ async function uploadPhotoBackgrounds(files) {
     if (state.audioTestStream) state.audioTestStream.getTracks().forEach(track => track.stop());
     if (state.audioMeterFrame) cancelAnimationFrame(state.audioMeterFrame);
     if (state.audioContext) state.audioContext.close().catch(() => {});
+    if (state.aiMeterTimer) clearInterval(state.aiMeterTimer);
   });
 
   document.addEventListener("DOMContentLoaded", init);

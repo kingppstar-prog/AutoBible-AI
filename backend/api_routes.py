@@ -247,9 +247,38 @@ class APIHandler(BaseHTTPRequestHandler):
             if path == "/api/audio/devices":
                 return self.send_json(audio_input.list_devices())
 
+            if path == "/api/audio/meter":
+                meter = audio_monitor.status()
+                return self.send_json({
+                    "signal_level": meter.get("signal_level", 0),
+                    "audio_received": meter.get("audio_received", False),
+                    "last_audio_at": meter.get("last_audio_at"),
+                })
+
             if path == "/api/audio/status":
                 result = audio_monitor.status()
                 result["pipeline"] = live_speech_runtime.status()
+                result["engines"] = speech_engine.status().get("engines", {})
+                try:
+                    from minilm_provider import MiniLMProvider
+                    result["engines"]["MiniLM"] = MiniLMProvider().status()
+                except Exception as exc:
+                    result["engines"]["MiniLM"] = {
+                        "available": False, "error": str(exc)
+                    }
+                try:
+                    stats = database.get_stats()
+                    database_ready = bool(stats.get("verses", 0))
+                    result["engines"]["Bible database"] = {
+                        "available": database_ready,
+                        "ready": database_ready,
+                        "details": stats,
+                        "error": None if database_ready else "No Bible verses are installed.",
+                    }
+                except Exception as exc:
+                    result["engines"]["Bible database"] = {
+                        "available": False, "error": str(exc)
+                    }
                 try:
                     result["capture"] = live_speech_runtime.pipeline.audio_capture.status()
                 except Exception as exc:
@@ -488,6 +517,8 @@ class APIHandler(BaseHTTPRequestHandler):
                         "message": "Pastor is reading the Scripture currently on screen.",
                     })
 
+                from retrieval_pipeline import has_scripture_search_intent
+                search_intent = has_scripture_search_intent(retrieval_text)
                 result = retrieve_scriptures(
                     retrieval_text,
                     selected_translation=translation,
@@ -495,10 +526,14 @@ class APIHandler(BaseHTTPRequestHandler):
                     limit=min(max(int(data.get("limit", 10)), 1), 20),
                     include_verse_recognition=
                         app_preferences.get_settings()["verse_recognition"],
-                    include_event_recognition=
-                        app_preferences.get_settings()["event_recognition"],
-                    include_semantic=provider is not None,
+                    include_event_recognition=(
+                        app_preferences.get_settings()["event_recognition"]
+                        and search_intent
+                    ),
+                    include_keyword=search_intent,
+                    include_semantic=provider is not None and search_intent,
                 )
+                result["scripture_search_intent"] = search_intent
 
                 result["recognized"] = bool(result["results"])
                 result["count"] = len(result["results"])

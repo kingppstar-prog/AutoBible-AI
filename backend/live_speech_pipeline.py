@@ -224,15 +224,19 @@ class LiveSpeechPipeline:
             if not provider_status.get("available"):
                 provider = None
 
+            from retrieval_pipeline import has_scripture_search_intent
+            search_intent = has_scripture_search_intent(retrieval_text)
+
             result = self.retrieve(
                 retrieval_text,
                 selected_translation=translation,
                 provider=provider,
-                include_keyword=event_enabled,
-                include_semantic=provider is not None,
+                include_keyword=event_enabled and search_intent,
+                include_semantic=provider is not None and search_intent,
                 include_verse_recognition=verse_enabled,
-                include_event_recognition=event_enabled,
+                include_event_recognition=event_enabled and search_intent,
             )
+            result["scripture_search_intent"] = search_intent
 
             result["semantic_available"] = provider is not None
 
