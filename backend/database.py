@@ -147,8 +147,20 @@ def initialize():
             indexed = db.execute(
                 "SELECT COUNT(*) FROM verse_search"
             ).fetchone()[0]
+            total_verses = db.execute(
+                "SELECT COUNT(*) FROM verses"
+            ).fetchone()[0]
+            missing_index_rows = db.execute("""
+                SELECT COUNT(*)
+                FROM verses v
+                LEFT JOIN verse_search f ON f.rowid=v.id
+                WHERE f.rowid IS NULL
+            """).fetchone()[0]
 
-            if indexed == 0:
+            # Repair stale/partially populated full-text indexes without
+            # touching the authoritative verses table.
+            if indexed != total_verses or missing_index_rows:
+                db.execute("DELETE FROM verse_search")
                 db.execute("""
                     INSERT INTO verse_search(
                         rowid, translation, book_number,

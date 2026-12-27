@@ -586,6 +586,21 @@
       <h3 id="exploreAiHeading">Ask AI about Scripture</h3>
       <p>Ask a Bible question and receive a Scripture-based answer.</p>
     </div>
+    <details class="ai-provider-settings" id="aiProviderSettings">
+      <summary>AI provider connection <span id="aiProviderState">Checking…</span></summary>
+      <p class="ai-provider-help">Connect an OpenAI-compatible AI provider. Your API key is stored locally by AutoBible AI and is never sent back to this form.</p>
+      <label for="aiProviderBaseUrl">API base URL</label>
+      <input id="aiProviderBaseUrl" type="url" inputmode="url"
+        placeholder="https://your-provider.example/v1" autocomplete="url">
+      <label for="aiProviderModel">Model name</label>
+      <input id="aiProviderModel" type="text"
+        placeholder="Provider model ID" autocomplete="off">
+      <label for="aiProviderKey">API key</label>
+      <input id="aiProviderKey" type="password"
+        placeholder="Enter key (blank keeps the saved key)" autocomplete="new-password">
+      <button id="saveAIProviderButton" class="secondary-button" type="button">Save AI connection</button>
+      <p id="aiProviderMessage" class="ai-provider-message" role="status" aria-live="polite"></p>
+    </details>
     <textarea id="askAIQuestion" rows="3" placeholder="Ask a Bible question, e.g. What does Scripture teach about forgiveness?"></textarea>
     <button id="askAIButton" class="primary-button" type="button">Ask AI</button>
     <div id="askAIAnswer" class="explore-ai-answer" aria-live="polite"></div>

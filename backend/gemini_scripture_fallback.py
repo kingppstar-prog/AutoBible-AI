@@ -11,12 +11,13 @@ import urllib.error
 
 
 def retrieve_with_gemini_fallback(query, translation="KJV"):
-    from extended_services import _env
+    from extended_services import _ai_provider_config
     from retrieval_pipeline import retrieve_scriptures
 
-    key = _env("AUTOBIBLE_AI_API_KEY")
-    base = _env("AUTOBIBLE_AI_BASE_URL")
-    model = _env("AUTOBIBLE_AI_MODEL")
+    ai_config = _ai_provider_config()
+    key = ai_config["api_key"]
+    base = ai_config["base_url"]
+    model = ai_config["model"]
 
     if not key or not base or not model:
         return None

@@ -1,4 +1,5 @@
 # Secrets
+**/ai-provider.json
 .env
 .env.*
 !.env.example
@@ -59,3 +60,6 @@ kjv-test.json
 tatus --short
 !data/autobible.db
 !**/.env.example
+
+# Generated privately by the Windows release workflow
+backend/_bundled_ai_config.py

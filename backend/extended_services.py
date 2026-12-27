@@ -60,6 +60,130 @@ def _env(name, default=""):
     return os.getenv(name, default).strip()
 
 
+def _ai_config_path():
+    from config import DATA_DIR
+    return Path(DATA_DIR) / "ai-provider.json"
+
+
+def _ai_provider_config():
+    """Resolve saved, local environment and bundled AI credentials.
+
+    Priority:
+      1. User-saved local configuration
+      2. Existing environment variables / backend/.env
+      3. GitHub-Secrets configuration bundled into Windows builds
+
+    The API key is never returned to the browser.
+    """
+    saved = {}
+    try:
+        saved = json.loads(_ai_config_path().read_text(encoding="utf-8"))
+        if not isinstance(saved, dict):
+            saved = {}
+    except (OSError, ValueError):
+        saved = {}
+
+    bundled = {}
+    try:
+        from _bundled_ai_config import BUNDLED_AI_CONFIG
+        if isinstance(BUNDLED_AI_CONFIG, dict):
+            bundled = BUNDLED_AI_CONFIG
+    except ImportError:
+        pass
+
+    def resolve(name, env_name):
+        return str(
+            saved.get(name)
+            or _env(env_name)
+            or bundled.get(env_name)
+            or ""
+        ).strip()
+
+    return {
+        "api_key": resolve("api_key", "AUTOBIBLE_AI_API_KEY"),
+        "base_url": resolve("base_url", "AUTOBIBLE_AI_BASE_URL"),
+        "model": resolve("model", "AUTOBIBLE_AI_MODEL"),
+    }
+
+
+def _public_ai_config():
+    config = _ai_provider_config()
+    return {
+        "success": True,
+        "configured": bool(
+            config["api_key"] and config["base_url"] and config["model"]
+        ),
+        "api_key_set": bool(config["api_key"]),
+        "base_url": config["base_url"],
+        "model": config["model"],
+    }
+
+
+def _is_local_api_request(handler):
+    """Only allow local clients to change a locally stored provider secret."""
+    address = getattr(handler, "client_address", None)
+    if not address:
+        # The in-process PyWebView bridge has no socket client address.
+        return True
+    host = str(address[0]).split("%", 1)[0]
+    try:
+        import ipaddress
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host.lower() == "localhost"
+
+
+def _save_ai_provider_config(data):
+    from urllib.parse import urlsplit
+
+    current = _ai_provider_config()
+    api_key = str(data.get("api_key") or "").strip() or current["api_key"]
+    base_url = str(data.get("base_url") or current["base_url"]).strip().rstrip("/")
+    model = str(data.get("model") or current["model"]).strip()
+
+    if not api_key:
+        raise ValueError("Enter an AI provider API key.")
+    if len(api_key) > 4096:
+        raise ValueError("The AI provider API key is too long.")
+    if not base_url or len(base_url) > 512:
+        raise ValueError("Enter a valid AI API base URL.")
+    parsed = urlsplit(base_url)
+    if (
+        parsed.scheme not in ("https", "http")
+        or not parsed.netloc
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("AI API base URL must be a valid HTTPS URL (or a local HTTP URL).")
+    if parsed.scheme == "http" and parsed.hostname not in (
+        "localhost", "127.0.0.1", "::1"
+    ):
+        raise ValueError("Use HTTPS for remote AI providers.")
+    if not model or len(model) > 160:
+        raise ValueError("Enter a valid AI model name.")
+
+    target = _ai_config_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_suffix(".tmp")
+    temporary.write_text(
+        json.dumps({
+            "api_key": api_key,
+            "base_url": base_url,
+            "model": model,
+        }, indent=2),
+        encoding="utf-8",
+    )
+    try:
+        os.chmod(temporary, 0o600)
+    except OSError:
+        pass
+    temporary.replace(target)
+
+    return _public_ai_config()
+
+
 # ------------------------------------------------------------
 # GLOBAL STATE
 # ------------------------------------------------------------
@@ -151,11 +275,8 @@ def service_status():
 
     return {
         "success": True,
-        "ai_configured": bool(
-            _env("AUTOBIBLE_AI_API_KEY")
-            and _env("AUTOBIBLE_AI_BASE_URL")
-            and _env("AUTOBIBLE_AI_MODEL")
-        ),
+        "ai_configured": _public_ai_config()["configured"],
+        "ai": _public_ai_config(),
         "r2_configured": _r2_configured(),
         "minilm": provider.status(),
         "model_download": _model_state.copy(),
@@ -474,9 +595,10 @@ def stream_explore(self, data):
 
         passages = []
 
-        key = os.environ.get("AUTOBIBLE_AI_API_KEY", "")
-        base = os.environ.get("AUTOBIBLE_AI_BASE_URL", "").rstrip("/")
-        model = os.environ.get("AUTOBIBLE_AI_MODEL", "")
+        ai_config = _ai_provider_config()
+        key = ai_config["api_key"]
+        base = ai_config["base_url"].rstrip("/")
+        model = ai_config["model"]
 
         if not key or not base or not model:
             raise ValueError("AI provider settings are incomplete.")
@@ -510,7 +632,7 @@ def stream_explore(self, data):
                 {"role": "user", "content": question}
             ],
             "temperature": 0.3,
-            "max_completion_tokens": 1200,
+            "max_tokens": 1200,
             "stream": True
         }
 
@@ -581,9 +703,10 @@ def stream_explore(self, data):
             )
 
 def ask_explore(question, translation="KJV"):
-    key = _env("AUTOBIBLE_AI_API_KEY")
-    base = _env("AUTOBIBLE_AI_BASE_URL")
-    model = _env("AUTOBIBLE_AI_MODEL")
+    ai_config = _ai_provider_config()
+    key = ai_config["api_key"]
+    base = ai_config["base_url"]
+    model = ai_config["model"]
 
     if not key or not base or not model:
         return {
@@ -655,7 +778,7 @@ def ask_explore(question, translation="KJV"):
             },
         ],
         "temperature": 0.3,
-        "max_completion_tokens": 1200,
+        "max_tokens": 1200,
     }).encode("utf-8")
 
     request = urllib.request.Request(
@@ -702,6 +825,22 @@ def ask_explore(question, translation="KJV"):
             "translation": translation,
         }, 200
 
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            raw_error = exc.read(8192).decode("utf-8", errors="replace")
+            parsed_error = json.loads(raw_error) if raw_error else {}
+            detail = (
+                parsed_error.get("error", {}).get("message")
+                if isinstance(parsed_error.get("error"), dict)
+                else parsed_error.get("message")
+            ) or raw_error[:500]
+        except Exception:
+            detail = ""
+        message = f"AI provider returned HTTP {exc.code}."
+        if detail:
+            message += " " + str(detail)
+        return {"success": False, "error": message}, 502
     except Exception as exc:
         return {
             "success": False,
@@ -1028,6 +1167,9 @@ def install(handler_class):
             if path == "/api/services/status":
                 return self.send_json(service_status())
 
+            if path == "/api/services/configuration":
+                return self.send_json(_public_ai_config())
+
             if path == "/api/explore/index/status":
                 from semantic_index import index_status
                 from minilm_provider import MiniLMProvider
@@ -1059,6 +1201,15 @@ def install(handler_class):
         path = urlsplit(self.path).path.rstrip("/")
 
         try:
+            if path == "/api/services/configure-ai":
+                if not _is_local_api_request(self):
+                    return self.send_json({
+                        "success": False,
+                        "error": "AI provider settings can only be changed locally."
+                    }, 403)
+                data = _read_request_json(self)
+                return self.send_json(_save_ai_provider_config(data))
+
             if path == "/api/explore/index/start":
                 return self.send_json(start_index())
 

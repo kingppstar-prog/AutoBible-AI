@@ -19,6 +19,62 @@
     }
   }
 
+  async function installAIProviderSettings() {
+    const base = document.getElementById("aiProviderBaseUrl");
+    const model = document.getElementById("aiProviderModel");
+    const key = document.getElementById("aiProviderKey");
+    const save = document.getElementById("saveAIProviderButton");
+    const state = document.getElementById("aiProviderState");
+    const message = document.getElementById("aiProviderMessage");
+    if (!base || !model || !key || !save || save.dataset.ready) return;
+    save.dataset.ready = "true";
+
+    const updateState = configured => {
+      state.textContent = configured ? "Connected" : "Not configured";
+      state.dataset.configured = String(Boolean(configured));
+    };
+
+    try {
+      const config = await request("/api/services/configuration");
+      base.value = config.base_url || "";
+      model.value = config.model || "";
+      updateState(config.configured);
+      message.textContent = config.configured
+        ? "AI provider settings are saved on this device."
+        : "Add your provider URL, model and API key to enable AI answers.";
+    } catch (error) {
+      updateState(false);
+      message.textContent = "Could not load AI provider settings: " + error.message;
+    }
+
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      save.textContent = "Saving…";
+      message.textContent = "Saving AI provider connection…";
+      try {
+        const result = await request("/api/services/configure-ai", {
+          method: "POST",
+          body: {
+            base_url: base.value.trim(),
+            model: model.value.trim(),
+            api_key: key.value
+          }
+        });
+        key.value = "";
+        updateState(result.configured);
+        message.textContent = result.configured
+          ? "AI connection saved. You can now ask a question."
+          : "Settings saved, but the provider is not fully configured.";
+        await loadServiceStatus();
+      } catch (error) {
+        message.textContent = "Could not save AI settings: " + error.message;
+      } finally {
+        save.disabled = false;
+        save.textContent = "Save AI connection";
+      }
+    });
+  }
+
 
   function renderExploreInline(parent, text) {
     const pattern = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_)/g;
@@ -349,6 +405,7 @@
 
   function initialize() {
     installAskAI();
+    installAIProviderSettings();
     installLibraryControls();
     addModelControls();
     loadServiceStatus();

@@ -310,3 +310,86 @@
   .manual-verse-list { max-height: 96px; }
   .ai-audio-meter { flex-basis: 100%; }
 }
+
+
+/* v1.0.17: keep hidden sections/controls genuinely hidden. */
+[hidden] {
+  display: none !important;
+}
+
+/* Keep Preview and Program cards in the visible, scrollable Studio flow. */
+#studioSection.studio-section {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+#studioSection .presentation-workspace {
+  flex: 0 0 auto !important;
+  min-height: 260px !important;
+  width: 100%;
+}
+#studioSection .workspace-card {
+  min-height: 0 !important;
+  align-self: start;
+}
+#studioSection #previewCanvas,
+#studioSection #presentationCanvas {
+  min-height: 150px !important;
+}
+#studioSection .manual-verse-list:not([hidden]) {
+  display: flex !important;
+}
+@media (max-width: 760px) {
+  #studioSection .presentation-workspace {
+    grid-template-columns: minmax(0, 1fr) !important;
+    min-height: 0 !important;
+  }
+  #studioSection .workspace-card {
+    width: 100% !important;
+  }
+}
+
+/* Local AI provider configuration in Explore. */
+.ai-provider-settings {
+  margin: 12px 0 16px;
+  padding: 12px;
+  border: 1px solid var(--border, #dce3ed);
+  border-radius: 10px;
+  background: var(--surface-2, #f6f8fb);
+}
+.ai-provider-settings summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.ai-provider-settings summary span {
+  color: var(--muted, #77839a);
+  font-size: 11px;
+  font-weight: 600;
+}
+.ai-provider-settings summary span[data-configured="true"] {
+  color: #16845b;
+}
+.ai-provider-help,
+.ai-provider-message {
+  margin: 8px 0;
+  color: var(--muted, #77839a);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ai-provider-settings label {
+  display: block;
+  margin: 9px 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.ai-provider-settings input {
+  width: 100%;
+  min-width: 0;
+}
+.ai-provider-settings button {
+  margin-top: 10px;
+}

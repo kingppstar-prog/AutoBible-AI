@@ -168,6 +168,11 @@ def search_biblical_context(
         try:
             rows = _database_search(db, terms, include_partial)
             engine = "fts5"
+            # A stale or incompatible FTS index can return no rows without
+            # raising an error. Retry against the verses table in that case.
+            if not rows:
+                rows = _fallback_search(db, terms, include_partial)
+                engine = "like_fallback"
         except Exception:
             rows = _fallback_search(db, terms, include_partial)
             engine = "like_fallback"

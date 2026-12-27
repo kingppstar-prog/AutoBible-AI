@@ -2352,6 +2352,14 @@ async function uploadPhotoBackgrounds(files) {
     $("presentAIButton").hidden = mode !== "ai";
     if ($("manualPreviewList")) $("manualPreviewList").hidden = mode !== "manual";
     if ($("programVerseList")) $("programVerseList").hidden = mode !== "manual";
+
+    if (mode === "manual") {
+      // Rehydrate both list panels whenever Manual mode is opened.
+      renderVerseList("manualPreviewList", state.preview);
+      refreshPresentation().catch(err => {
+        console.warn("[AutoBible] Manual Program List refresh failed:", err);
+      });
+    }
   }
 
   function showSection(section) {

@@ -48,6 +48,13 @@ def has_scripture_search_intent(text):
                for pattern in _SCRIPTURE_INTENT_PATTERNS)
 
 
+def is_scripture_search_request(path, text):
+    """Return true for explicit Explore searches or Scripture-intent speech."""
+    if str(path or "").split("?", 1)[0].rstrip("/") == "/api/context/suggest":
+        return bool(str(text or "").strip())
+    return has_scripture_search_intent(text)
+
+
 def _supported_call(function, query, extra=None):
     """Call a retrieval function with only supported keyword arguments."""
     extra = extra or {}
@@ -196,7 +203,9 @@ def retrieve_scriptures(
         methods.append("direct_reference")
 
     # 2. Database-driven keyword/context retrieval.
-    if include_keyword and include_event_recognition:
+    # Keyword search is the core offline Scripture-search engine. It must
+    # remain available even when optional event/semantic recognition is off.
+    if include_keyword:
         try:
             keyword_response = _supported_call(
                 search_biblical_context,

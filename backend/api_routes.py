@@ -517,8 +517,12 @@ class APIHandler(BaseHTTPRequestHandler):
                         "message": "Pastor is reading the Scripture currently on screen.",
                     })
 
-                from retrieval_pipeline import has_scripture_search_intent
-                search_intent = has_scripture_search_intent(retrieval_text)
+                from retrieval_pipeline import is_scripture_search_request
+                # Explore is an explicit search action; microphone detection
+                # still requires a Scripture-specific cue.
+                search_intent = is_scripture_search_request(
+                    path, retrieval_text
+                )
                 result = retrieve_scriptures(
                     retrieval_text,
                     selected_translation=translation,

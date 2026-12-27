@@ -29,9 +29,54 @@ jobs:
         shell: cmd
         run: desktop\windows\prepare_windows_build.bat
 
+      - name: Generate private bundled AI configuration
+        shell: pwsh
+        env:
+          AUTOBIBLE_AI_API_KEY: ${{ secrets.AUTOBIBLE_AI_API_KEY }}
+          AUTOBIBLE_AI_BASE_URL: ${{ secrets.AUTOBIBLE_AI_BASE_URL }}
+          AUTOBIBLE_AI_MODEL: ${{ secrets.AUTOBIBLE_AI_MODEL }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          @'
+import json
+import os
+from pathlib import Path
+
+names = (
+    "AUTOBIBLE_AI_API_KEY",
+    "AUTOBIBLE_AI_BASE_URL",
+    "AUTOBIBLE_AI_MODEL",
+)
+values = {name: os.environ.get(name, "").strip() for name in names}
+missing = [name for name, value in values.items() if not value]
+
+if missing:
+    raise SystemExit(
+        "Missing required GitHub Actions secrets: " + ", ".join(missing)
+    )
+
+encoded = json.dumps(values, ensure_ascii=True)
+target = Path("backend") / "_bundled_ai_config.py"
+target.write_text(
+    "import json\nBUNDLED_AI_CONFIG = json.loads(" + repr(encoded) + ")\n",
+    encoding="utf-8",
+)
+print("Private AI configuration generated. Secret values were not displayed.")
+'@ | python -
+
       - name: Build complete application
         shell: cmd
         run: desktop\windows\build_windows.bat
+
+      - name: Remove generated private configuration source
+        if: always()
+        shell: pwsh
+        run: |
+          $generated = "backend\_bundled_ai_config.py"
+          if (Test-Path $generated) {
+            Remove-Item $generated -Force
+            Write-Host "Generated private configuration source removed."
+          }
 
       - name: Create Windows installer
         shell: pwsh
