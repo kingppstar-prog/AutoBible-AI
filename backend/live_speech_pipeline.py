@@ -83,6 +83,9 @@ class LiveSpeechPipeline:
             self.last_transcript = ""
             self.last_result = None
             self.last_error = None
+            # Mark the pipeline active before opening the device. Some audio
+            # drivers deliver the first callback immediately from stream.start().
+            self.running = True
 
             capture_result = self.audio_capture.start(
                 source=source,
@@ -91,14 +94,13 @@ class LiveSpeechPipeline:
             )
 
             if not capture_result.get("success"):
+                self.running = False
                 self.recognizer = None
                 self.last_error = capture_result.get("error")
                 return {
                     "success": False,
                     "error": self.last_error,
                 }
-
-            self.running = True
 
             return {
                 "success": True,

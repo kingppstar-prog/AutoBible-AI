@@ -80,6 +80,8 @@ class NativeBridge:
     def __init__(self):
         self.projector_url = None
         self.projector_window = None
+        self.projector_ready = False
+        self.pending_projector_payload = None
 
     def open_projector(self):
         if not self.projector_url:
@@ -110,28 +112,53 @@ class NativeBridge:
                     "y": monitor["y"],
                     "fullscreen": True,
                 })
+            self.projector_ready = False
+            self.pending_projector_payload = None
             self.projector_window = webview.create_window(
-                "AutoBible AI — Projector",
+                "AutoBible AI — Live Program Output",
                 self.projector_url,
                 **options,
             )
-            return {"success": True, "reused": False}
+            return {
+                "success": True,
+                "reused": False,
+                "monitor": monitor,
+                "fullscreen": bool(monitor),
+            }
         except Exception as exc:
             return {"success": False, "error": str(exc)}
 
+    def _deliver_projector_payload(self, payload):
+        if self.projector_window is None:
+            return {"success": False, "error": "Projector window is not open."}
+        if not self.projector_ready:
+            self.pending_projector_payload = payload
+            return {"success": True, "queued": True}
+        script = (
+            "if (typeof window.AutoBibleReceiveProjectorUpdate === 'function') "
+            "window.AutoBibleReceiveProjectorUpdate("
+            + json.dumps(payload, ensure_ascii=False)
+            + ");"
+        )
+        self.projector_window.evaluate_js(script)
+        return {"success": True}
+
+    def projector_ready_signal(self):
+        """Called by the projector page only after its receive handler is installed."""
+        self.projector_ready = True
+        payload = self.pending_projector_payload
+        self.pending_projector_payload = None
+        if payload is not None:
+            return self._deliver_projector_payload(payload)
+        return {"success": True, "ready": True}
+
     def update_projector(self, payload):
-        """Deliver a projector update through the native window when channels are unavailable."""
+        """Queue or deliver a Program frame over the native PyWebView bridge."""
         try:
-            if self.projector_window is None:
-                return {"success": False, "error": "Projector window is not open."}
-            script = (
-                "window.AutoBibleReceiveProjectorUpdate("
-                + json.dumps(payload, ensure_ascii=False)
-                + ");"
-            )
-            self.projector_window.evaluate_js(script)
-            return {"success": True}
+            return self._deliver_projector_payload(payload)
         except Exception as exc:
+            self.projector_ready = False
+            self.pending_projector_payload = payload
             return {"success": False, "error": str(exc)}
 
     def request(self, path, method="GET", body=None):

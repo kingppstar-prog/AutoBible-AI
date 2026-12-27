@@ -1625,37 +1625,83 @@ async function uploadPhotoBackgrounds(files) {
 
 
   // Fit every Scripture passage inside the fixed 16:9 worship canvas.
-  // Width and height are measured together so long verses never spill out.
+  // The user's selected font size is the maximum/preferred size. The complete
+  // passage takes priority: shrink the text until both dimensions fit.
   function fitScriptureToScreen(textElement, canvas, ratio = 0.78) {
     if (!textElement || !canvas) return;
 
     requestAnimationFrame(() => {
-      const original = Number(textElement.dataset.baseFontSize) ||
-        parseFloat(getComputedStyle(textElement).fontSize) || 28;
-      textElement.dataset.baseFontSize = String(original);
-      textElement.style.maxHeight = "none";
-      textElement.style.overflow = "visible";
-      textElement.style.width = "100%";
-      textElement.style.boxSizing = "border-box";
+      if (!textElement.isConnected || !canvas.isConnected) return;
 
-      const availableHeight = Math.max(48, canvas.clientHeight * ratio);
-      const availableWidth = Math.max(80, canvas.clientWidth * 0.92);
-      let size = original;
-      textElement.style.fontSize = size + "px";
+      const canvasStyle = getComputedStyle(canvas);
+      const configuredSize = parseFloat(
+        canvasStyle.getPropertyValue("--presentation-scripture-size")
+      );
+      const computedSize = parseFloat(getComputedStyle(textElement).fontSize);
+      const preferredSize = Math.max(1, configuredSize || computedSize || 48);
+      const parent = textElement.parentElement;
+      const parentWidth = parent?.clientWidth || canvas.clientWidth;
+      const contentWidth = Math.max(1, Math.min(
+        parentWidth || canvas.clientWidth,
+        canvas.clientWidth * 0.88
+      ));
+      const availableHeight = Math.max(
+        1,
+        Math.min(canvas.clientHeight * ratio, canvas.clientHeight * 0.72)
+      );
 
-      let guard = 0;
-      while (
-        (textElement.scrollHeight > availableHeight ||
-         textElement.scrollWidth > availableWidth) &&
-        size > 8 && guard++ < 80
-      ) {
-        size -= 1;
-        textElement.style.fontSize = size + "px";
+      textElement.dataset.baseFontSize = String(preferredSize);
+      textElement.style.setProperty("box-sizing", "border-box", "important");
+      textElement.style.setProperty("display", "block", "important");
+      textElement.style.setProperty("width", `${contentWidth}px`, "important");
+      textElement.style.setProperty("max-width", `${contentWidth}px`, "important");
+      textElement.style.setProperty("max-height", "none", "important");
+      textElement.style.setProperty("height", "auto", "important");
+      textElement.style.setProperty("overflow", "visible", "important");
+      textElement.style.setProperty("white-space", "normal", "important");
+      textElement.style.setProperty("overflow-wrap", "anywhere", "important");
+      textElement.style.setProperty("word-break", "normal", "important");
+      textElement.style.setProperty("line-height", "1.08", "important");
+      textElement.style.setProperty("margin-left", "auto", "important");
+      textElement.style.setProperty("margin-right", "auto", "important");
+
+      const fits = () => (
+        textElement.scrollHeight <= availableHeight + 1 &&
+        textElement.scrollWidth <= contentWidth + 1
+      );
+
+      // Binary search gives a stable, precise font size instead of decrementing
+      // one pixel at a time. The floor is deliberately below normal UI sizes so
+      // unusually long passages are not clipped just because the user selected
+      // a large preferred font size.
+      let low = 0.5;
+      let high = preferredSize;
+      let best = low;
+      for (let attempt = 0; attempt < 28; attempt++) {
+        const candidate = (low + high) / 2;
+        textElement.style.setProperty("font-size", `${candidate}px`, "important");
+        if (fits()) {
+          best = candidate;
+          low = candidate;
+        } else {
+          high = candidate;
+        }
       }
 
-      textElement.style.maxHeight = availableHeight + "px";
-      textElement.style.overflow = "hidden";
+      textElement.style.setProperty("font-size", `${best}px`, "important");
+      // Re-check at the final value and use a compact line-height as a final
+      // safeguard for browser rounding at fractional font sizes.
+      textElement.style.setProperty("line-height", "1", "important");
+      if (!fits()) {
+        textElement.style.setProperty("font-size", "0.5px", "important");
+      }
+
+      textElement.style.setProperty("max-height", `${availableHeight}px`, "important");
+      textElement.style.setProperty("overflow", "hidden", "important");
       textElement.dataset.autoFitted = "true";
+      textElement.dataset.fittedFontSize = String(
+        parseFloat(textElement.style.getPropertyValue("font-size")) || best
+      );
     });
   }
 
@@ -1675,6 +1721,17 @@ async function uploadPhotoBackgrounds(files) {
   }
 
   window.addEventListener("resize", fitAllPresentationText);
+
+  if (typeof ResizeObserver !== "undefined") {
+    const presentationFitObserver = new ResizeObserver(() => fitAllPresentationText());
+    ["previewCanvas", "presentationCanvas"].forEach(id => {
+      const canvas = document.getElementById(id);
+      if (canvas) presentationFitObserver.observe(canvas);
+    });
+  }
+  if (document.fonts?.ready) {
+    document.fonts.ready.then(fitAllPresentationText).catch(() => {});
+  }
 
   function renderVerseList(panelId, passage) {
     const panel = $(panelId);

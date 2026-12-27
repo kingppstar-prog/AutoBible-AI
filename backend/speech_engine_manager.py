@@ -86,6 +86,9 @@ class SpeechEngineManager:
                     "buffer": bytearray(),
                     "last_transcription": "",
                     "recognizer": None,
+                    "window_seconds": 1.5,
+                    "overlap_seconds": 0.35,
+                    "last_transcription": "",
                 }
 
                 if name == "Vosk":
@@ -106,8 +109,16 @@ class SpeechEngineManager:
             segments, _ = self.active_engine.transcribe(
                 audio,
                 language="en",
-                beam_size=5,
-                vad_filter=False,
+                beam_size=1,
+                best_of=1,
+                vad_filter=True,
+                vad_parameters={
+                    "min_silence_duration_ms": 300,
+                    "speech_pad_ms": 180,
+                },
+                condition_on_previous_text=False,
+                without_timestamps=True,
+                temperature=0,
             )
             return " ".join(segment.text.strip() for segment in segments).strip()
 
@@ -141,6 +152,20 @@ class SpeechEngineManager:
 
         return False
 
+    @staticmethod
+    def _remove_text_overlap(previous, current):
+        previous_words = str(previous or "").strip().split()
+        current_words = str(current or "").strip().split()
+        if not previous_words or not current_words:
+            return " ".join(current_words)
+        max_overlap = min(len(previous_words), len(current_words), 12)
+        for size in range(max_overlap, 0, -1):
+            left = [word.strip(".,!?;:").lower() for word in previous_words[-size:]]
+            right = [word.strip(".,!?;:").lower() for word in current_words[:size]]
+            if left == right:
+                return " ".join(current_words[size:])
+        return " ".join(current_words)
+
     def process_audio_chunk(self, stream, audio_bytes):
         with self.lock:
             name = stream["engine"]
@@ -161,8 +186,12 @@ class SpeechEngineManager:
 
             stream["buffer"].extend(audio_bytes)
 
-            # Process short, bounded audio windows.
-            required = int(stream["sample_rate"] * 2 * 2)
+            # Decode a rolling 1.5-second window and retain a short overlap
+            # so words at chunk boundaries are not clipped. The overlap is
+            # removed from successive text results before emitting them.
+            window_seconds = float(stream.get("window_seconds", 1.5))
+            overlap_seconds = float(stream.get("overlap_seconds", 0.35))
+            required = int(stream["sample_rate"] * 2 * window_seconds)
             if len(stream["buffer"]) < required:
                 return {
                     "success": True,
@@ -171,13 +200,19 @@ class SpeechEngineManager:
                 }
 
             audio = bytes(stream["buffer"])
-            stream["buffer"].clear()
+            overlap_bytes = int(stream["sample_rate"] * 2 * overlap_seconds)
+            stream["buffer"] = bytearray(audio[-overlap_bytes:]) if overlap_bytes else bytearray()
 
             try:
                 self.busy = True
-                text = self._transcribe_whisper(
+                raw_text = self._transcribe_whisper(
                     name, audio, stream["sample_rate"]
                 )
+                text = self._remove_text_overlap(
+                    stream.get("last_transcription", ""), raw_text
+                )
+                if text:
+                    stream["last_transcription"] = raw_text
                 return {
                     "success": True,
                     "complete": bool(text),

@@ -515,3 +515,17 @@
     font-size: 10px;
   }
 }
+
+
+/* Reliable visual feedback for HTML5 and pointer-based media drops. */
+#previewCanvas.media-drop-target,
+#presentationCanvas.media-drop-target {
+  outline: 3px dashed var(--ms-accent, #527cff) !important;
+  outline-offset: -6px;
+  filter: brightness(1.12);
+}
+#mediaGrid .media-item.media-dragging,
+#mediaGrid .media-item.media-pointer-dragging {
+  opacity: .55;
+  transform: scale(.98);
+}

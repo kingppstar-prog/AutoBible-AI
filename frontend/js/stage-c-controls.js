@@ -514,6 +514,19 @@
 
     if (PROJECTOR) {
       installProjectorStyles();
+      // Native PyWebView output is authoritative for packaged Windows builds;
+      // signal readiness only after the receiver and canvas are available.
+      const signalNativeReady = async () => {
+        const api = window.pywebview?.api;
+        if (api?.projector_ready_signal) {
+          try { await api.projector_ready_signal(); } catch (error) {
+            console.warn("[AutoBible] Projector ready handshake failed:", error);
+          }
+        }
+        channel?.postMessage({type: "REQUEST_PROGRAM"});
+      };
+      if (window.pywebview?.api) signalNativeReady();
+      else window.addEventListener("pywebviewready", signalNativeReady, {once: true});
       setTimeout(() => channel?.postMessage({type: "REQUEST_PROGRAM"}), 400);
     } else {
       const installButton = () => {

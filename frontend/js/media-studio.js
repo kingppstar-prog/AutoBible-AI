@@ -53,6 +53,8 @@
       background:var(--card-background,#151c2d);
     }
     .media-item.selected {border-color:var(--accent-color,#315efb)}
+    .media-item.media-dragging,.media-item.media-pointer-dragging {opacity:.55;transform:scale(.98)}
+    .media-drop-target {outline:3px dashed var(--accent-color,#527cff)!important;outline-offset:-5px;filter:brightness(1.12)}
     .media-thumb {
       width:100%;aspect-ratio:16/9;object-fit:cover;
       display:block;background:#080d18;
@@ -600,6 +602,7 @@ document.head.appendChild(workspaceFixCss);
       const card = document.createElement("button");
       card.type = "button";
       card.className = "media-item" + (selected?.id === item.id ? " selected" : "");
+      card.dataset.mediaId = item.id;
 
       const thumb = item.type === "image"
         ? document.createElement("img")
@@ -659,7 +662,18 @@ document.head.appendChild(workspaceFixCss);
       });
       card.draggable = true;
       card.addEventListener("dragstart", event => {
+        if (!event.dataTransfer) return;
+        // text/plain is retained as a WebView-compatible fallback for custom MIME types.
         event.dataTransfer.setData("application/x-autobible-media", item.id);
+        event.dataTransfer.setData("text/plain", item.id);
+        event.dataTransfer.effectAllowed = "copyMove";
+        card.classList.add("media-dragging");
+      });
+      card.addEventListener("dragend", () => {
+        card.classList.remove("media-dragging");
+        document.querySelectorAll(".media-drop-target").forEach(node =>
+          node.classList.remove("media-drop-target")
+        );
       });
       grid.appendChild(card);
     });
@@ -756,7 +770,11 @@ document.head.appendChild(workspaceFixCss);
     event.preventDefault();
     event.stopPropagation();
     const transfer = event.dataTransfer;
-    const existingId = transfer?.getData("application/x-autobible-media");
+    const files = Array.from(transfer?.files || []);
+    const existingId = files.length ? "" : (
+      transfer?.getData("application/x-autobible-media") ||
+      transfer?.getData("text/plain") || ""
+    );
     if (existingId) {
       const existing = items.find(entry => entry.id === existingId);
       if (existing) {
@@ -767,11 +785,13 @@ document.head.appendChild(workspaceFixCss);
       }
     }
 
-    const files = Array.from(transfer?.files || []);
     const imported = [];
     for (const file of files) {
-      const type = file.type.startsWith("video/")
-        ? "video" : file.type.startsWith("image/") ? "image" : "";
+      const name = String(file.name || "").toLowerCase();
+      const type = file.type.startsWith("video/") || /\.(mp4|webm|mov|m4v|avi|mkv)$/.test(name)
+        ? "video"
+        : file.type.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|svg)$/.test(name)
+          ? "image" : "";
       if (!type) continue;
       const item = {
         id: crypto.randomUUID(),
@@ -986,32 +1006,126 @@ document.head.appendChild(workspaceFixCss);
       if ($("displayStatus")) $("displayStatus").textContent = "Media cleared from Program";
     });
 
-    [previewCanvas, programCanvas].forEach(canvas => {
+    // Capture drag events at document level. PyWebView can retarget native file
+    // drops to descendants/overlays, so relying on a listener on the canvas alone
+    // is unreliable.
+    const findDropCanvas = target => {
+      const node = target?.closest?.("#previewCanvas, #presentationCanvas");
+      return node || null;
+    };
+
+    document.addEventListener("dragenter", event => {
+      const canvas = findDropCanvas(event.target);
       if (!canvas) return;
-      const target = canvas === programCanvas ? "program" : "preview";
-      canvas.addEventListener("dragenter", event => {
-        event.preventDefault();
-        canvas.classList.add("media-drop-target");
-      });
-      canvas.addEventListener("dragover", event => {
-        event.preventDefault();
-        if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-      });
-      canvas.addEventListener("dragleave", event => {
-        if (!canvas.contains(event.relatedTarget)) {
-          canvas.classList.remove("media-drop-target");
-        }
-      });
-      canvas.addEventListener("drop", async event => {
+      event.preventDefault();
+      canvas.classList.add("media-drop-target");
+    }, true);
+
+    document.addEventListener("dragover", event => {
+      const canvas = findDropCanvas(event.target);
+      if (!canvas) return;
+      event.preventDefault();
+      if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = "copy";
+      }
+      canvas.classList.add("media-drop-target");
+    }, true);
+
+    document.addEventListener("dragleave", event => {
+      const canvas = findDropCanvas(event.target);
+      if (canvas && !canvas.contains(event.relatedTarget)) {
         canvas.classList.remove("media-drop-target");
-        try {
-          await handleMediaDrop(event, target);
-        } catch (error) {
-          console.error("[AutoBible] Media drop failed:", error);
-          notify("The dropped file could not be imported. Check file access and available storage.");
-        }
-      });
-    });
+      }
+    }, true);
+
+    document.addEventListener("drop", async event => {
+      const canvas = findDropCanvas(event.target);
+      if (!canvas) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      document.querySelectorAll(".media-drop-target").forEach(node =>
+        node.classList.remove("media-drop-target")
+      );
+      const target = canvas.id === "presentationCanvas" ? "program" : "preview";
+      try {
+        await handleMediaDrop(event, target);
+      } catch (error) {
+        console.error("[AutoBible] Media drop failed:", error);
+        notify("The dropped file could not be imported. Check file access and available storage.");
+      }
+    }, true);
+
+    // Touch/pen fallback: HTML5 drag-and-drop is not consistently available
+    // in embedded WebViews. A deliberate pointer drag from a library card to
+    // either screen performs the same preview/program action.
+    let pointerDrag = null;
+    let suppressMediaClickUntil = 0;
+    document.addEventListener("pointerdown", event => {
+      const card = event.target.closest?.("#mediaGrid .media-item[data-media-id]");
+      if (!card || event.button !== 0) return;
+      pointerDrag = {
+        id: card.dataset.mediaId,
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        dragging: false,
+        card
+      };
+    }, true);
+
+    document.addEventListener("pointermove", event => {
+      if (!pointerDrag || event.pointerId !== pointerDrag.pointerId) return;
+      const distance = Math.hypot(
+        event.clientX - pointerDrag.startX,
+        event.clientY - pointerDrag.startY
+      );
+      if (!pointerDrag.dragging && distance < 10) return;
+      pointerDrag.dragging = true;
+      pointerDrag.card.classList.add("media-pointer-dragging");
+      const under = document.elementFromPoint(event.clientX, event.clientY);
+      const canvas = findDropCanvas(under);
+      document.querySelectorAll(".media-drop-target").forEach(node =>
+        node.classList.toggle("media-drop-target", node === canvas)
+      );
+      if (event.cancelable) event.preventDefault();
+    }, {capture:true, passive:false});
+
+    const finishPointerDrag = event => {
+      if (!pointerDrag || event.pointerId !== pointerDrag.pointerId) return;
+      const drag = pointerDrag;
+      pointerDrag = null;
+      drag.card.classList.remove("media-pointer-dragging");
+      document.querySelectorAll(".media-drop-target").forEach(node =>
+        node.classList.remove("media-drop-target")
+      );
+      if (!drag.dragging) return;
+      suppressMediaClickUntil = Date.now() + 500;
+      const under = document.elementFromPoint(event.clientX, event.clientY);
+      const canvas = findDropCanvas(under);
+      const item = items.find(entry => entry.id === drag.id);
+      if (!canvas || !item) return;
+      selected = item;
+      showPreview(item);
+      if (canvas.id === "presentationCanvas") sendToProgram();
+    };
+    document.addEventListener("pointerup", finishPointerDrag, true);
+    document.addEventListener("pointercancel", event => {
+      if (pointerDrag?.pointerId === event.pointerId) {
+        pointerDrag.card.classList.remove("media-pointer-dragging");
+        pointerDrag = null;
+        document.querySelectorAll(".media-drop-target").forEach(node =>
+          node.classList.remove("media-drop-target")
+        );
+      }
+    }, true);
+
+    document.addEventListener("click", event => {
+      if (Date.now() < suppressMediaClickUntil &&
+          event.target.closest?.("#mediaGrid .media-item")) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    }, true);
 
     document.addEventListener("keydown", event => {
       if (event.key !== "Enter" || event.repeat) return;
