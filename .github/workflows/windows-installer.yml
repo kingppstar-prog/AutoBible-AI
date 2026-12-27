@@ -38,31 +38,31 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           @'
-import json
-import os
-from pathlib import Path
+          import json
+          import os
+          from pathlib import Path
 
-names = (
-    "AUTOBIBLE_AI_API_KEY",
-    "AUTOBIBLE_AI_BASE_URL",
-    "AUTOBIBLE_AI_MODEL",
-)
-values = {name: os.environ.get(name, "").strip() for name in names}
-missing = [name for name, value in values.items() if not value]
+          names = (
+              "AUTOBIBLE_AI_API_KEY",
+              "AUTOBIBLE_AI_BASE_URL",
+              "AUTOBIBLE_AI_MODEL",
+          )
+          values = {name: os.environ.get(name, "").strip() for name in names}
+          missing = [name for name, value in values.items() if not value]
 
-if missing:
-    raise SystemExit(
-        "Missing required GitHub Actions secrets: " + ", ".join(missing)
-    )
+          if missing:
+              raise SystemExit(
+                  "Missing required GitHub Actions secrets: " + ", ".join(missing)
+              )
 
-encoded = json.dumps(values, ensure_ascii=True)
-target = Path("backend") / "_bundled_ai_config.py"
-target.write_text(
-    "import json\nBUNDLED_AI_CONFIG = json.loads(" + repr(encoded) + ")\n",
-    encoding="utf-8",
-)
-print("Private AI configuration generated. Secret values were not displayed.")
-'@ | python -
+          encoded = json.dumps(values, ensure_ascii=True)
+          target = Path("backend") / "_bundled_ai_config.py"
+          target.write_text(
+              "import json\nBUNDLED_AI_CONFIG = json.loads(" + repr(encoded) + ")\n",
+              encoding="utf-8",
+          )
+          print("Private AI configuration generated. Secret values were not displayed.")
+          '@ | python -
 
       - name: Build complete application
         shell: cmd
