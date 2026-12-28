@@ -59,6 +59,70 @@ def install_speech_models():
              "tokenizer.json").is_file(),
             "MiniLM tokenizer is missing.")
 
+
+def download_natlas_model():
+    """Download and SHA256-verify the N-ATLaS ONNX runtime model."""
+    import hashlib
+    import urllib.request
+
+    folder = MODELS / "whisper" / "n-atlas-onnx-int8"
+    folder.mkdir(parents=True, exist_ok=True)
+
+    files = {
+        "encoder.int8.onnx": "49089da32c8e08669bfc6d2f25c9551978277ecc545edeb108f7e2b5eadf5c87",
+        "decoder.int8.onnx": "fdb9cfc9bdb78bc95b243190902a93c757fb8a815652bd30085c9452d749eef0",
+        "tokens.txt": "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126",
+    }
+
+    base_url = (
+        "https://huggingface.co/oselumese/"
+        "ncair_nigerian_accented_english/resolve/main/"
+    )
+
+    for name, expected_hash in files.items():
+        destination = folder / name
+
+        if destination.is_file():
+            digest = hashlib.sha256(destination.read_bytes()).hexdigest()
+            if digest == expected_hash:
+                print(f"VERIFIED existing N-ATLaS file: {name}")
+                continue
+            destination.unlink()
+
+        url = base_url + name
+        request = urllib.request.Request(
+            url,
+            headers={"User-Agent": "AutoBibleAI-Windows-Builder/1.0"},
+        )
+
+        print(f"Downloading N-ATLaS: {name}")
+
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                with destination.open("wb") as output:
+                    while True:
+                        chunk = response.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        output.write(chunk)
+        except Exception:
+            destination.unlink(missing_ok=True)
+            raise
+
+        actual_hash = hashlib.sha256(destination.read_bytes()).hexdigest()
+
+        if actual_hash != expected_hash:
+            destination.unlink(missing_ok=True)
+            raise RuntimeError(
+                f"N-ATLaS SHA256 mismatch for {name}. "
+                f"Expected {expected_hash}, received {actual_hash}"
+            )
+
+        print(f"VERIFIED downloaded N-ATLaS file: {name}")
+
+    print("PASS: All N-ATLaS model files are present and verified.")
+
+
 def test_natlas():
     print("\nTesting N-ATLaS Nigerian-accented English real inference...", flush=True)
     import numpy as np
@@ -205,6 +269,7 @@ def test_minilm():
 def main():
     try:
         install_speech_models()
+        download_natlas_model()
         test_natlas()
         test_vosk()
         test_faster_whisper()
