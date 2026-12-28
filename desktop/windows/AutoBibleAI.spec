@@ -89,6 +89,7 @@ packages = [
     "ctranslate2",
     "av",
     "huggingface_hub",
+    "sherpa_onnx",
     "boto3",
 ]
 

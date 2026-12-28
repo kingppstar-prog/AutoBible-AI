@@ -17,3 +17,4 @@ av>=12
 huggingface-hub>=0.25
 
 soundcard>=0.4.2,<1
+sherpa-onnx==1.13.7

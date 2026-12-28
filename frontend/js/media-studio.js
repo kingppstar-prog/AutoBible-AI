@@ -1141,6 +1141,523 @@ document.head.appendChild(workspaceFixCss);
     ensurePlaybackControls();
   }
 
+
+  /* AUTOBIBLE_SONGS_LIBRARY_V2 */
+  const SONG_DB_NAME = "autobible-songs";
+  const SONG_STORE = "songs";
+  let songDB = null;
+  let songRecords = [];
+  let selectedSongId = null;
+  let selectedSongSection = 0;
+  let songSearchText = "";
+
+  const songStyle = document.createElement("style");
+  songStyle.textContent = `
+    #mediaGrid.autobible-songs-grid {
+      display:block!important;grid-template-columns:1fr!important;
+      width:100%;min-width:0
+    }
+    .ab-song-workspace {
+      display:grid;grid-template-columns:minmax(190px,.75fr) minmax(280px,1.4fr) minmax(220px,.9fr);
+      gap:12px;width:100%;align-items:start
+    }
+    .ab-song-panel {
+      min-width:0;border:1px solid var(--border-color,#30384b);
+      border-radius:12px;padding:12px;background:var(--card-bg,rgba(100,110,130,.06))
+    }
+    .ab-song-panel h3{margin:0 0 10px;font-size:15px}
+    .ab-song-input,.ab-song-section textarea,.ab-song-select {
+      box-sizing:border-box;width:100%;max-width:100%;padding:9px;
+      border:1px solid var(--border-color,#596273);border-radius:8px;
+      background:var(--input-bg,transparent);color:inherit;font:inherit
+    }
+    .ab-song-panel label{display:block;font-size:12px;margin:9px 0}
+    .ab-song-actions{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}
+    .ab-song-actions button,.ab-song-card,.ab-song-section button {
+      border:1px solid var(--border-color,#596273);border-radius:8px;
+      padding:8px 10px;background:transparent;color:inherit;cursor:pointer
+    }
+    .ab-song-actions button.primary,.ab-song-section button.primary {
+      background:var(--accent-color,#315efb);border-color:var(--accent-color,#315efb);color:white
+    }
+    .ab-song-actions button:disabled{opacity:.4;cursor:not-allowed}
+    .ab-song-list{display:grid;gap:7px;margin-top:10px;max-height:540px;overflow:auto}
+    .ab-song-card{display:block;text-align:left;width:100%}
+    .ab-song-card.active{border-color:var(--accent-color,#315efb);background:rgba(49,94,251,.12)}
+    .ab-song-card strong,.ab-song-card small{display:block}
+    .ab-song-card small{opacity:.7;margin-top:4px}
+    .ab-song-section{border:1px solid var(--border-color,#596273);border-radius:9px;padding:9px;margin:10px 0}
+    .ab-song-section.active{border-color:var(--accent-color,#315efb)}
+    .ab-song-section-head{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:7px}
+    .ab-song-section textarea{min-height:150px;resize:vertical;line-height:1.5}
+    .ab-song-section-tools{display:flex;flex-wrap:wrap;gap:5px}
+    .ab-song-preview {
+      margin-top:12px;border:1px solid var(--border-color,#596273);border-radius:10px;
+      padding:16px;min-height:230px;display:flex;flex-direction:column;
+      justify-content:center;align-items:center;text-align:center;
+      background:#101827;color:white;white-space:pre-wrap;overflow-wrap:anywhere
+    }
+    .ab-song-preview strong{font-size:12px;opacity:.7;margin-bottom:12px;text-transform:uppercase;letter-spacing:.08em}
+    .ab-song-preview div{font-size:clamp(18px,2.4vw,29px);line-height:1.45}
+    .ab-song-muted{opacity:.7;font-size:12px}
+    .ab-song-slide-nav{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:10px 0}
+    .ab-song-slide-nav button{border:1px solid var(--border-color,#596273);border-radius:8px;padding:8px;background:transparent;color:inherit}
+    .ab-song-source{font-size:11px;opacity:.65;overflow-wrap:anywhere}
+    @media(max-width:900px){.ab-song-workspace{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}.ab-song-output{grid-column:1/-1}}
+    @media(max-width:620px){.ab-song-workspace{grid-template-columns:1fr}.ab-song-output{grid-column:auto}.ab-song-list{max-height:230px}}
+  `;
+  document.head.appendChild(songStyle);
+
+  const songEscape = value => String(value ?? "").replace(/[&<>"']/g, char =>
+    ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char])
+  );
+
+  const songId = () => "song-" + Date.now() + "-" + Math.random().toString(36).slice(2,8);
+
+  function openSongDB() {
+    if (songDB) return Promise.resolve(songDB);
+    return new Promise((resolve,reject) => {
+      const request = indexedDB.open(SONG_DB_NAME,1);
+      request.onupgradeneeded = () => {
+        const database = request.result;
+        if (!database.objectStoreNames.contains(SONG_STORE))
+          database.createObjectStore(SONG_STORE,{keyPath:"id"});
+      };
+      request.onsuccess = () => {songDB=request.result;resolve(songDB);};
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async function songTransaction(mode,operation) {
+    const database = await openSongDB();
+    return new Promise((resolve,reject) => {
+      const tx = database.transaction(SONG_STORE,mode);
+      let request;
+      try {request=operation(tx.objectStore(SONG_STORE));}
+      catch(error){reject(error);return;}
+      tx.oncomplete=()=>resolve(request?.result);
+      tx.onerror=()=>reject(tx.error);
+      tx.onabort=()=>reject(tx.error || new Error("Song library transaction aborted."));
+    });
+  }
+
+  function normalizeSong(song) {
+    const sections = Array.isArray(song.sections) ? song.sections : [];
+    return {
+      id:String(song.id || songId()),
+      title:String(song.title || "Untitled song"),
+      category:String(song.category || ""),
+      language:String(song.language || "English"),
+      sourceURL:String(song.sourceURL || ""),
+      sections:sections.map(section => ({
+        name:String(section.name || "Section"),
+        lyrics:String(section.lyrics || "")
+      })),
+      updatedAt:Number(song.updatedAt || Date.now())
+    };
+  }
+
+  async function loadSongs() {
+    songRecords=(await songTransaction("readonly",store=>store.getAll())) || [];
+    if (!songRecords.length) {
+      const hymn={
+        id:"pd-amazing-grace",title:"Amazing Grace",
+        category:"Public-domain hymn",language:"English",
+        sections:[
+          {name:"Verse 1",lyrics:"Amazing grace! how sweet the sound\nThat saved a wretch like me!\nI once was lost, but now am found;\nWas blind, but now I see."},
+          {name:"Verse 2",lyrics:"'Twas grace that taught my heart to fear,\nAnd grace my fears relieved;\nHow precious did that grace appear\nThe hour I first believed!"},
+          {name:"Verse 3",lyrics:"Through many dangers, toils and snares,\nI have already come;\n'Tis grace hath brought me safe thus far,\nAnd grace will lead me home."},
+          {name:"Verse 4",lyrics:"The Lord has promised good to me,\nHis word my hope secures;\nHe will my shield and portion be,\nAs long as life endures."}
+        ],updatedAt:Date.now()
+      };
+      await songTransaction("readwrite",store=>store.put(hymn));
+      songRecords=[hymn];
+    }
+    if (!songRecords.some(song=>song.id===selectedSongId)) {
+      selectedSongId=songRecords[0]?.id || null;
+      selectedSongSection=0;
+    }
+    songRecords=songRecords.map(normalizeSong);
+  }
+
+  function currentSong() {
+    return songRecords.find(song=>song.id===selectedSongId) || null;
+  }
+
+  function collectSongEditor(song) {
+    const editor=$("abSongEditor");
+    if (!editor || !song || !editor.querySelector("#abSongTitle")) return song;
+    const title=editor.querySelector("#abSongTitle").value.trim();
+    if (!title) throw new Error("Enter a song title before continuing.");
+    song.title=title;
+    song.category=editor.querySelector("#abSongCategory").value.trim();
+    song.language=editor.querySelector("#abSongLanguage").value.trim() || "English";
+    song.sourceURL=editor.querySelector("#abSongSource")?.value.trim() || "";
+    song.sections=Array.from(editor.querySelectorAll(".ab-song-section")).map(item=>({
+      name:item.querySelector(".ab-song-section-name").value.trim() || "Section",
+      lyrics:item.querySelector(".ab-song-section-lyrics").value
+    }));
+    if (!song.sections.length) throw new Error("A song must contain at least one section.");
+    song.updatedAt=Date.now();
+    return song;
+  }
+
+  async function persistSong(song) {
+    const normalized=normalizeSong(song);
+    normalized.updatedAt=Date.now();
+    await songTransaction("readwrite",store=>store.put(normalized));
+    const index=songRecords.findIndex(item=>item.id===normalized.id);
+    if(index<0)songRecords.push(normalized);
+    else songRecords[index]=normalized;
+    return normalized;
+  }
+
+  function songSlidePreview(song,section) {
+    const preview=$("abSongPreview");
+    if(!preview || !song || !section)return;
+    preview.innerHTML=`<strong>Preview · ${songEscape(song.title)} · ${songEscape(section.name)}</strong><div>${songEscape(section.lyrics || "This section is empty.")}</div>`;
+  }
+
+  function renderSongsWorkspace() {
+    const grid=$("mediaGrid");
+    if(!grid)return;
+    grid.classList.add("autobible-songs-grid");
+    grid.style.display="block";
+    grid.replaceChildren();
+
+    const workspace=document.createElement("div");
+    workspace.className="ab-song-workspace";
+    workspace.innerHTML=`
+      <section class="ab-song-panel">
+        <h3>Song Library</h3>
+        <input class="ab-song-input" id="abSongSearch" type="search" placeholder="Search title or lyrics..." value="${songEscape(songSearchText)}">
+        <div class="ab-song-actions">
+          <button type="button" class="primary" data-song-action="new">＋ New song</button>
+          <button type="button" data-song-action="import">Import</button>
+          <button type="button" data-song-action="import-file">Import file</button>
+        </div>
+        <input id="abSongFile" type="file" accept=".txt,.md,.json, text/plain, text/markdown, application/json" hidden>
+        <div class="ab-song-actions">
+          <button type="button" data-song-action="export-json">Export JSON</button>
+          <button type="button" data-song-action="export-text">Export lyrics</button>
+          <button type="button" data-song-action="search-web">Search web</button>
+        </div>
+        <div class="ab-song-muted">Saved on this device for offline use. Import only lyrics you own, have permission to use, or that are public domain.</div>
+        <div class="ab-song-list" id="abSongList"></div>
+      </section>
+      <section class="ab-song-panel">
+        <h3>Arrangement Editor</h3>
+        <div id="abSongEditor"></div>
+      </section>
+      <section class="ab-song-panel ab-song-output">
+        <h3>Slide Preview</h3>
+        <div class="ab-song-slide-nav">
+          <button type="button" data-song-action="previous-slide">← Previous</button>
+          <span class="ab-song-muted" id="abSongSlideCount">Slide 0 / 0</span>
+          <button type="button" data-song-action="next-slide">Next →</button>
+        </div>
+        <div class="ab-song-preview" id="abSongPreview"><strong>Preview</strong><div>Select a song section.</div></div>
+        <div class="ab-song-actions">
+          <button type="button" data-song-action="preview">Prepare Preview</button>
+          <button type="button" class="primary" data-song-action="program">Send to Program</button>
+        </div>
+        <div class="ab-song-muted">Preview does not change the live display. Send to Program publishes the selected slide.</div>
+      </section>`;
+    grid.appendChild(workspace);
+
+    const query=songSearchText.trim().toLowerCase();
+    const list=workspace.querySelector("#abSongList");
+    const filtered=songRecords.filter(song=>
+      `${song.title} ${song.category} ${song.language} ${song.sections.map(s=>s.name+" "+s.lyrics).join(" ")}`.toLowerCase().includes(query)
+    );
+
+    if(!filtered.length)list.innerHTML='<div class="media-empty">No matching songs. Create or import a song.</div>';
+    filtered.forEach(song=>{
+      const button=document.createElement("button");
+      button.type="button";
+      button.className="ab-song-card"+(song.id===selectedSongId?" active":"");
+      button.innerHTML=`<strong>${songEscape(song.title)}</strong><small>${songEscape(song.category || "Song")} · ${songEscape(song.language)} · ${song.sections.length} sections</small>`;
+      button.addEventListener("click",()=>{
+        selectedSongId=song.id;selectedSongSection=0;renderSongsWorkspace();
+      });
+      list.appendChild(button);
+    });
+
+    const editor=workspace.querySelector("#abSongEditor");
+    const song=currentSong();
+    if(!song){
+      editor.innerHTML='<p class="ab-song-muted">Choose a song or create a new one.</p>';
+      return;
+    }
+
+    editor.innerHTML=`
+      <label>Song title<input class="ab-song-input" id="abSongTitle" value="${songEscape(song.title)}"></label>
+      <label>Category<input class="ab-song-input" id="abSongCategory" value="${songEscape(song.category)}" placeholder="Worship, Hymn, Praise..."></label>
+      <label>Language<input class="ab-song-input" id="abSongLanguage" value="${songEscape(song.language)}"></label>
+      <label>Source URL (optional)<input class="ab-song-input" id="abSongSource" type="url" value="${songEscape(song.sourceURL)}" placeholder="https://..."></label>
+      <div class="ab-song-actions">
+        <select class="ab-song-select" id="abSongSectionType" aria-label="Section type">
+          <option>Verse</option><option>Chorus</option><option>Pre-Chorus</option>
+          <option>Bridge</option><option>Ending</option><option>Intro</option><option>Custom</option>
+        </select>
+        <button type="button" data-song-action="add-section">＋ Add section</button>
+      </div>
+      <div id="abSongSections"></div>
+      <div class="ab-song-actions">
+        <button type="button" class="primary" data-song-action="save">Save song</button>
+        <button type="button" data-song-action="delete">Delete song</button>
+      </div>
+      <div class="ab-song-muted">Edit each section independently. Reorder, duplicate, remove, or select any section as a presentation slide.</div>`;
+
+    const sections=editor.querySelector("#abSongSections");
+    song.sections.forEach((section,index)=>{
+      const item=document.createElement("div");
+      item.className="ab-song-section"+(selectedSongSection===index?" active":"");
+      item.dataset.sectionIndex=index;
+      item.innerHTML=`
+        <div class="ab-song-section-head">
+          <strong>${songEscape(section.name || "Section")}</strong>
+          <div class="ab-song-section-tools">
+            <button type="button" data-song-action="up" data-index="${index}" ${index===0?"disabled":""}>↑</button>
+            <button type="button" data-song-action="down" data-index="${index}" ${index===song.sections.length-1?"disabled":""}>↓</button>
+            <button type="button" data-song-action="duplicate-section" data-index="${index}">Duplicate</button>
+            <button type="button" data-song-action="remove-section" data-index="${index}">Remove</button>
+          </div>
+        </div>
+        <input class="ab-song-input ab-song-section-name" aria-label="Section name" value="${songEscape(section.name)}">
+        <textarea class="ab-song-section-lyrics" aria-label="${songEscape(section.name)} lyrics" placeholder="Enter lyrics here...">${songEscape(section.lyrics)}</textarea>
+        <button type="button" data-song-action="select-section" data-index="${index}">${selectedSongSection===index?"Selected slide":"Select as slide"}</button>`;
+      sections.appendChild(item);
+    });
+
+    selectedSongSection=Math.max(0,Math.min(selectedSongSection,song.sections.length-1));
+    songSlidePreview(song,song.sections[selectedSongSection]);
+    const count=workspace.querySelector("#abSongSlideCount");
+    if(count)count.textContent=`Slide ${selectedSongSection+1} / ${song.sections.length}`;
+
+    workspace.querySelector("#abSongSearch").addEventListener("input",event=>{
+      songSearchText=event.target.value;
+      const position=event.target.selectionStart;
+      renderSongsWorkspace();
+      const input=$("abSongSearch");
+      input?.focus();input?.setSelectionRange(position,position);
+    });
+    workspace.addEventListener("click",handleSongAction);
+    workspace.querySelector("#abSongFile").addEventListener("change",handleSongFileImport);
+  }
+
+  async function saveSongEditor() {
+    const song=currentSong();
+    if(!song)return;
+    collectSongEditor(song);
+    await persistSong(song);
+    notify("Song saved to your local library.");
+    renderSongsWorkspace();
+  }
+
+  function renderSongToProgram(song,section) {
+    const canvas=$("presentationCanvas");
+    if(!canvas){notify("Program canvas is unavailable.");return;}
+    canvas.replaceChildren();
+    const slide=document.createElement("div");
+    slide.className="autobible-song-program-slide";
+    slide.style.cssText="width:100%;height:100%;min-height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;box-sizing:border-box;padding:5%;background:#000;color:#fff;font-family:inherit;";
+    const heading=document.createElement("div");
+    heading.textContent=song.title+" · "+section.name;
+    heading.style.cssText="font-size:clamp(12px,1.6vw,20px);opacity:.72;margin-bottom:2.5%;";
+    const lyrics=document.createElement("div");
+    lyrics.textContent=section.lyrics;
+    lyrics.style.cssText="white-space:pre-line;font-size:clamp(22px,4vw,48px);font-weight:600;line-height:1.4;max-width:95%;overflow-wrap:anywhere;";
+    slide.append(heading,lyrics);
+    canvas.appendChild(slide);
+    canvas.dataset.autobibleSong=song.id;
+    canvas.dataset.autobibleSongSection=section.name;
+    const status=$("displayStatus");
+    if(status)status.textContent="Live song: "+song.title+" — "+section.name;
+  }
+
+  function downloadSongFile(filename,content,type) {
+    const blob=new Blob([content],{type});
+    const url=URL.createObjectURL(blob);
+    const anchor=document.createElement("a");
+    anchor.href=url;anchor.download=filename;
+    document.body.appendChild(anchor);anchor.click();anchor.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+  }
+
+  function detectSongSections(text) {
+    const lines=String(text).replace(/\r/g,"").split("\n");
+    const sections=[];
+    const heading=/^\s*(verse|chorus|refrain|bridge|pre[- ]?chorus|ending|intro|outro|tag|interlude|coda)\s*\d*\s*:?\s*$/i;
+    let current={name:"Verse 1",lyrics:[]};
+    let verseNumber=1;
+    for(const line of lines){
+      const match=line.match(heading);
+      if(match){
+        if(current.lyrics.join("\n").trim())sections.push({name:current.name,lyrics:current.lyrics.join("\n").trim()});
+        let name=match[1].replace(/^refrain$/i,"Chorus").replace(/^pre[- ]?chorus$/i,"Pre-Chorus");
+        if(/^verse$/i.test(name)){verseNumber++;name="Verse "+verseNumber;}
+        current={name:name.charAt(0).toUpperCase()+name.slice(1),lyrics:[]};
+      }else if(/^\s*---+\s*$/.test(line)){
+        if(current.lyrics.join("\n").trim())sections.push({name:current.name,lyrics:current.lyrics.join("\n").trim()});
+        current={name:"Section "+(sections.length+1),lyrics:[]};
+      }else current.lyrics.push(line);
+    }
+    if(current.lyrics.join("\n").trim())sections.push({name:current.name,lyrics:current.lyrics.join("\n").trim()});
+    return sections.length?sections:[{name:"Verse 1",lyrics:String(text).trim()}];
+  }
+
+  async function importSongText(text,filename="Imported song",sourceURL="") {
+    let parsed;
+    const trimmed=String(text).trim();
+    if(!trimmed)return;
+    if(filename.toLowerCase().endsWith(".json") || trimmed.startsWith("{")){
+      try{
+        parsed=JSON.parse(trimmed);
+        if(Array.isArray(parsed))parsed={songs:parsed};
+        if(Array.isArray(parsed.songs)){
+          const imported=parsed.songs.map(normalizeSong);
+          for(const song of imported)await persistSong({...song,id:songId()});
+          await loadSongs();
+          selectedSongId=songRecords[songRecords.length-1]?.id || null;
+          selectedSongSection=0;renderSongsWorkspace();
+          notify(imported.length+" song(s) imported.");
+          return;
+        }
+      }catch(error){if(filename.toLowerCase().endsWith(".json"))throw error;}
+      if(parsed && parsed.title && Array.isArray(parsed.sections)){
+        const created=normalizeSong({...parsed,id:songId()});
+        await persistSong(created);await loadSongs();
+        selectedSongId=created.id;selectedSongSection=0;renderSongsWorkspace();
+        notify("Song imported. Review the arrangement and save changes.");
+        return;
+      }
+    }
+    const title=filename.replace(/\.[^.]+$/,"").replace(/[_-]+/g," ").trim() || "Imported song";
+    const created=normalizeSong({
+      id:songId(),title,category:"Imported",language:"English",
+      sourceURL,sections:detectSongSections(trimmed),updatedAt:Date.now()
+    });
+    await persistSong(created);await loadSongs();
+    selectedSongId=created.id;selectedSongSection=0;
+    renderSongsWorkspace();
+    notify("Lyrics imported. Review detected sections and correct them if needed.");
+  }
+
+  async function handleSongFileImport(event) {
+    const file=event.target.files?.[0];
+    if(!file)return;
+    try{
+      if(file.size>10*1024*1024)throw new Error("Please import files smaller than 10 MB.");
+      const text=await file.text();
+      await importSongText(text,file.name);
+    }catch(error){
+      console.error("[AutoBible] Song file import failed:",error);
+      notify("Could not import this file. Use a UTF-8 TXT, Markdown, or AutoBible JSON file.");
+    }finally{event.target.value="";}
+  }
+
+  async function handleSongAction(event) {
+    const button=event.target.closest("[data-song-action]");
+    if(!button)return;
+    const action=button.dataset.songAction;
+    let song=currentSong();
+    try{
+      if(action==="new"){
+        const created=normalizeSong({id:songId(),title:"New song",category:"",language:"English",sections:[{name:"Verse 1",lyrics:""}]});
+        await persistSong(created);selectedSongId=created.id;selectedSongSection=0;
+        renderSongsWorkspace();
+      }else if(action==="import"){
+        const pasted=prompt("Paste lyrics here. Add headings such as Verse 1, Chorus, Bridge, or use --- between sections.");
+        if(pasted===null || !pasted.trim())return;
+        const title=prompt("Enter the song title:","Imported song");
+        if(title===null || !title.trim())return;
+        await importSongText(pasted,title.trim());
+      }else if(action==="import-file"){
+        $("abSongFile")?.click();
+      }else if(action==="search-web"){
+        const title=song?.title || prompt("What song or hymn would you like to search for?");
+        if(title)window.open("https://www.google.com/search?q="+encodeURIComponent(title+" lyrics"),"_blank","noopener");
+      }else if(action==="export-json"){
+        if(!song){notify("Select a song to export.");return;}
+        collectSongEditor(song);
+        await persistSong(song);
+        downloadSongFile(song.title.replace(/[^a-z0-9-_]+/gi,"_")+".json",JSON.stringify(song,null,2),"application/json");
+      }else if(action==="export-text"){
+        if(!song){notify("Select a song to export.");return;}
+        collectSongEditor(song);
+        await persistSong(song);
+        const body=song.sections.map(section=>section.name+"\n"+section.lyrics).join("\n\n---\n\n");
+        downloadSongFile(song.title.replace(/[^a-z0-9-_]+/gi,"_")+".txt",song.title+"\n\n"+body,"text/plain;charset=utf-8");
+      }else if(!song)return;
+      else if(action==="save"){
+        await saveSongEditor();
+      }else if(action==="add-section"){
+        collectSongEditor(song);
+        const type=$("abSongSectionType")?.value || "Custom";
+        const number=type==="Verse" ? song.sections.filter(s=>/^verse/i.test(s.name)).length+1 : 1;
+        song.sections.push({name:type==="Verse"?"Verse "+number:type,lyrics:""});
+        selectedSongSection=song.sections.length-1;
+        await persistSong(song);renderSongsWorkspace();
+      }else if(action==="remove-section"){
+        collectSongEditor(song);
+        const index=Number(button.dataset.index);
+        if(song.sections.length<=1){notify("A song must have at least one section.");return;}
+        song.sections.splice(index,1);
+        selectedSongSection=Math.max(0,Math.min(selectedSongSection,song.sections.length-1));
+        await persistSong(song);renderSongsWorkspace();
+      }else if(action==="duplicate-section"){
+        collectSongEditor(song);
+        const index=Number(button.dataset.index);
+        const original=song.sections[index];
+        if(!original)return;
+        song.sections.splice(index+1,0,{name:original.name+" (Repeat)",lyrics:original.lyrics});
+        selectedSongSection=index+1;
+        await persistSong(song);renderSongsWorkspace();
+      }else if(action==="up" || action==="down"){
+        collectSongEditor(song);
+        const index=Number(button.dataset.index);
+        const target=action==="up"?index-1:index+1;
+        if(target<0 || target>=song.sections.length)return;
+        [song.sections[index],song.sections[target]]=[song.sections[target],song.sections[index]];
+        selectedSongSection=target;
+        await persistSong(song);renderSongsWorkspace();
+      }else if(action==="select-section"){
+        collectSongEditor(song);
+        selectedSongSection=Number(button.dataset.index);
+        await persistSong(song);renderSongsWorkspace();
+      }else if(action==="previous-slide" || action==="next-slide"){
+        collectSongEditor(song);
+        selectedSongSection=Math.max(0,Math.min(song.sections.length-1,
+          selectedSongSection+(action==="previous-slide"?-1:1)));
+        await persistSong(song);renderSongsWorkspace();
+      }else if(action==="preview"){
+        collectSongEditor(song);
+        await persistSong(song);
+        songSlidePreview(song,song.sections[selectedSongSection]);
+        notify("Selected song slide prepared in Preview.");
+      }else if(action==="program"){
+        collectSongEditor(song);
+        await persistSong(song);
+        const section=song.sections[selectedSongSection];
+        if(section){
+          songSlidePreview(song,section);
+          renderSongToProgram(song,section);
+          notify("Song slide sent to Program.");
+        }
+      }else if(action==="delete"){
+        if(!confirm("Delete “"+song.title+"” from your Songs & Hymns library?"))return;
+        await songTransaction("readwrite",store=>store.delete(song.id));
+        selectedSongId=null;await loadSongs();renderSongsWorkspace();
+      }
+    }catch(error){
+      console.error("[AutoBible] Song library action failed:",error);
+      notify(error.message || "Could not complete that song library action.");
+    }
+  }
+  /* END AUTOBIBLE_SONGS_LIBRARY_V2 */
+
+
   function switchTab(tab) {
     activeTab = tab;
     document.querySelectorAll("[data-resource-tab]").forEach(button => {
@@ -1187,14 +1704,13 @@ document.head.appendChild(workspaceFixCss);
     if ($("programPlaybackControls")) {
       $("programPlaybackControls").hidden = !programLayer?.querySelector("video");
     }
+    $("mediaGrid").classList.remove("autobible-songs-grid");
     $("mediaGrid").style.display = isMedia ? "grid" : "none";
     $("mediaGrid").innerHTML = "";
 
     if (tab === "songs") {
-      const empty = document.createElement("div");
-      empty.className = "media-empty";
-      empty.textContent = "Songs and hymns will be available here. Your hymn library can be added later.";
-      $("mediaGrid").appendChild(empty);
+      $("mediaGrid").classList.add("autobible-songs-grid");
+      renderSongsWorkspace();
     } else if (tab === "scripture") {
       // Remove media overlay and reveal the existing Scripture preview.
       clearLayer(previewLayer);
@@ -1211,6 +1727,12 @@ document.head.appendChild(workspaceFixCss);
   });
 
   async function init() {
+    try {
+      await loadSongs();
+    } catch (error) {
+      console.error("[AutoBible] Songs library could not start:", error);
+    }
+
     try {
       db = await openDB();
       try {

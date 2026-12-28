@@ -1881,28 +1881,51 @@ button:disabled {
 .swatch-slate { background: linear-gradient(145deg, #596477, #111722); }
 .swatch-sunrise { background: radial-gradient(ellipse at 50% 0%, #e6b56d, #9a5a52, #24213a); }
 
+.translation-library-search {
+  width: 100%;
+  min-width: 0;
+  height: 39px;
+  margin-top: 12px;
+  padding: 0 12px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.translation-library-search:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
 .translation-library-list {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 9px;
   margin-top: 12px;
 }
 
 .translation-library-row {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   justify-content: space-between;
-  gap: 12px;
-  padding: 9px 10px;
+  gap: 10px;
+  min-width: 0;
+  padding: 11px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 9px;
 }
 
-.translation-library-row > div {
+.translation-library-info {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+  min-width: 0;
 }
 
 .translation-library-row strong {
@@ -3312,3 +3335,95 @@ body {
     height: auto !important;
   }
 }
+
+
+
+/* AUTOBIBLE_SEMANTIC_ACTION_BUTTONS */
+#minilmInstallButton,
+#semanticSearchButton,
+button[id*="semanticSearch"],
+button[id*="SemanticSearch"] {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 11px 19px;
+  border: 1px solid rgba(93, 153, 255, 0.48);
+  border-radius: 11px;
+  background: linear-gradient(135deg, #2463d8 0%, #1746a5 100%);
+  color: #fff;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  text-align: center;
+  white-space: normal;
+  cursor: pointer;
+  box-shadow: 0 5px 15px rgba(20, 72, 164, 0.19);
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+#minilmInstallButton:hover:not(:disabled),
+#semanticSearchButton:hover:not(:disabled),
+button[id*="semanticSearch"]:hover:not(:disabled),
+button[id*="SemanticSearch"]:hover:not(:disabled) {
+  background: linear-gradient(135deg, #3479f2 0%, #2058c4 100%);
+  border-color: rgba(123, 174, 255, 0.8);
+  box-shadow: 0 7px 19px rgba(20, 72, 164, 0.28);
+  transform: translateY(-1px);
+}
+
+#minilmInstallButton:focus-visible,
+#semanticSearchButton:focus-visible,
+button[id*="semanticSearch"]:focus-visible,
+button[id*="SemanticSearch"]:focus-visible {
+  outline: 3px solid rgba(75, 145, 255, 0.35);
+  outline-offset: 3px;
+}
+
+#minilmInstallButton:active:not(:disabled),
+#semanticSearchButton:active:not(:disabled),
+button[id*="semanticSearch"]:active:not(:disabled),
+button[id*="SemanticSearch"]:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: 0 2px 7px rgba(20, 72, 164, 0.2);
+}
+
+#minilmInstallButton:disabled,
+#semanticSearchButton:disabled,
+button[id*="semanticSearch"]:disabled,
+button[id*="SemanticSearch"]:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+@media (max-width: 640px) {
+  #minilmInstallButton,
+  #semanticSearchButton,
+  button[id*="semanticSearch"],
+  button[id*="SemanticSearch"] {
+    width: 100%;
+    min-height: 46px;
+    padding: 12px 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #minilmInstallButton,
+  #semanticSearchButton,
+  button[id*="semanticSearch"],
+  button[id*="SemanticSearch"] {
+    transition: none;
+  }
+}
+/* END AUTOBIBLE_SEMANTIC_ACTION_BUTTONS */

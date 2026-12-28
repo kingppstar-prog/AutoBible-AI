@@ -2,6 +2,7 @@
 import json
 import shutil
 import sys
+import hashlib
 import traceback
 from pathlib import Path
 
@@ -57,6 +58,44 @@ def install_speech_models():
     require((MODELS / "semantic" / "all-MiniLM-L6-v2" /
              "tokenizer.json").is_file(),
             "MiniLM tokenizer is missing.")
+
+def test_natlas():
+    print("\nTesting N-ATLaS Nigerian-accented English real inference...", flush=True)
+    import numpy as np
+    import sherpa_onnx
+
+    folder = MODELS / "whisper" / "n-atlas-onnx-int8"
+    expected_hashes = {
+        "encoder.int8.onnx": "49089da32c8e08669bfc6d2f25c9551978277ecc545edeb108f7e2b5eadf5c87",
+        "decoder.int8.onnx": "fdb9cfc9bdb78bc95b243190902a93c757fb8a815652bd30085c9452d749eef0",
+        "tokens.txt": "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126",
+    }
+
+    for name, expected in expected_hashes.items():
+        path = folder / name
+        require(path.is_file(), f"N-ATLaS file missing: {name}")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        require(digest == expected, f"N-ATLaS SHA256 verification failed: {name}")
+
+    recognizer = sherpa_onnx.OfflineRecognizer.from_whisper(
+        encoder=str(folder / "encoder.int8.onnx"),
+        decoder=str(folder / "decoder.int8.onnx"),
+        tokens=str(folder / "tokens.txt"),
+        language="en",
+        task="transcribe",
+        num_threads=2,
+        provider="cpu",
+    )
+
+    stream = recognizer.create_stream()
+    stream.accept_waveform(16000, np.zeros(48000, dtype=np.float32))
+    recognizer.decode_stream(stream)
+
+    result = stream.result
+    require(hasattr(result, "text"), "N-ATLaS returned an invalid result.")
+    require(isinstance(result.text, str), "N-ATLaS transcription is not text.")
+    print("PASS: N-ATLaS model loaded, verified and completed CPU inference.")
+
 
 def test_vosk():
     print("\n[4/4] Real Vosk model-load and recognition test...", flush=True)
@@ -166,6 +205,7 @@ def test_minilm():
 def main():
     try:
         install_speech_models()
+        test_natlas()
         test_vosk()
         test_faster_whisper()
         test_whisper()

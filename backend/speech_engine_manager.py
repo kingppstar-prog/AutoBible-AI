@@ -5,6 +5,7 @@ import time
 import numpy as np
 
 from config import MODEL_DIR
+from nigerian_speech_vocabulary import get_speech_prompt
 
 
 class SpeechEngineManager:
@@ -18,6 +19,7 @@ class SpeechEngineManager:
 
     def _paths(self):
         return {
+            "N-ATLaS": MODEL_DIR / "whisper" / "n-atlas-onnx-int8",
             "Faster-Whisper": MODEL_DIR / "whisper" / "faster",
             "Whisper": MODEL_DIR / "whisper" / "base.pt",
             "Vosk": MODEL_DIR / "vosk",
@@ -37,6 +39,34 @@ class SpeechEngineManager:
             raise FileNotFoundError(f"Whisper model missing: {path}")
         return whisper.load_model(str(path), device="cpu")
 
+    def _load_natlas(self):
+        import sherpa_onnx
+
+        path = self._paths()["N-ATLaS"]
+        encoder = path / "encoder.int8.onnx"
+        decoder = path / "decoder.int8.onnx"
+        tokens = path / "tokens.txt"
+
+        missing = [
+            str(item.name)
+            for item in (encoder, decoder, tokens)
+            if not item.is_file()
+        ]
+        if missing:
+            raise FileNotFoundError(
+                f"N-ATLaS model files missing: {', '.join(missing)}"
+            )
+
+        return sherpa_onnx.OfflineRecognizer.from_whisper(
+            encoder=str(encoder),
+            decoder=str(decoder),
+            tokens=str(tokens),
+            language="en",
+            task="transcribe",
+            num_threads=2,
+            provider="cpu",
+        )
+
     def _load_vosk(self):
         from speech_engine import SpeechEngine
         engine = SpeechEngine()
@@ -46,6 +76,7 @@ class SpeechEngineManager:
 
     def _load(self, name):
         loaders = {
+            "N-ATLaS": self._load_natlas,
             "Faster-Whisper": self._load_faster,
             "Whisper": self._load_whisper,
             "Vosk": self._load_vosk,
@@ -60,7 +91,7 @@ class SpeechEngineManager:
             raise
 
     def _activate(self, preferred=None):
-        order = ["Faster-Whisper", "Whisper", "Vosk"]
+        order = ["N-ATLaS", "Faster-Whisper", "Whisper", "Vosk"]
         if preferred in order:
             order.remove(preferred)
             order.insert(0, preferred)
@@ -105,10 +136,18 @@ class SpeechEngineManager:
         audio = np.frombuffer(audio, dtype=np.int16).astype(np.float32)
         audio /= 32768.0
 
+        if name == "N-ATLaS":
+            stream = self.active_engine.create_stream()
+            stream.accept_waveform(sample_rate, audio)
+            self.active_engine.decode_stream(stream)
+            result = stream.result
+            return str(result.text or "").strip()
+
         if name == "Faster-Whisper":
             segments, _ = self.active_engine.transcribe(
                 audio,
                 language="en",
+                initial_prompt=get_speech_prompt(),
                 beam_size=1,
                 best_of=1,
                 vad_filter=True,
@@ -125,13 +164,14 @@ class SpeechEngineManager:
         result = self.active_engine.transcribe(
             audio,
             language="en",
+            initial_prompt=get_speech_prompt(),
             fp16=False,
         )
         return result.get("text", "").strip()
 
     def _switch(self, stream):
         current = stream["engine"]
-        order = ["Faster-Whisper", "Whisper", "Vosk"]
+        order = ["N-ATLaS", "Faster-Whisper", "Whisper", "Vosk"]
         start = order.index(current) + 1
 
         for name in order[start:]:
@@ -258,6 +298,11 @@ class SpeechEngineManager:
     def status(self):
         paths = self._paths()
         installed = {
+            "N-ATLaS": (
+                (paths["N-ATLaS"] / "encoder.int8.onnx").is_file()
+                and (paths["N-ATLaS"] / "decoder.int8.onnx").is_file()
+                and (paths["N-ATLaS"] / "tokens.txt").is_file()
+            ),
             "Faster-Whisper": paths["Faster-Whisper"].exists(),
             "Whisper": paths["Whisper"].is_file(),
             "Vosk": paths["Vosk"].is_dir(),

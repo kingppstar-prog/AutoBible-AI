@@ -1159,39 +1159,92 @@ async function uploadPhotoBackgrounds(files) {
     });
 
     target.value = $("manualTranslation")?.value || "";
-    say("translationLibraryStatus",
-      `${state.translations.length} installed translation(s) available.`);
 
     const library = $("translationLibraryList");
-    if (library) {
-      library.replaceChildren();
-      const catalog = state.translationCatalog.length ? state.translationCatalog : state.translations;
-      if (!catalog.length) {
-        library.textContent = "No translation catalogue was returned by the backend.";
-      } else {
-        catalog.forEach(item => {
-          const code = item.code || item.id || item.abbreviation || "";
-          if (!code) return;
-          const isInstalled = state.translations.some(entry => (entry.code || entry.id || entry.abbreviation) === code);
-          const row = document.createElement("div");
-          row.className = "translation-library-row";
-          const info = document.createElement("div");
-          const name = document.createElement("strong");
-          const detail = document.createElement("small");
-          name.textContent = item.name || code;
-          detail.textContent = `${code}${item.language ? ` · ${item.language}` : ""}`;
-          info.append(name, detail);
-          const action = document.createElement("button");
-          action.type = "button";
-          action.className = isInstalled ? "translation-installed" : "secondary-button";
-          action.textContent = isInstalled ? "Installed" : "Download";
-          action.disabled = isInstalled;
-          if (!isInstalled) action.addEventListener("click", () => installTranslation(code, action));
-          row.append(info, action);
-          library.append(row);
-        });
-      }
+    const search = $("translationLibrarySearch");
+
+    if (!library) return;
+
+    const catalog = state.translationCatalog.length
+      ? state.translationCatalog
+      : state.translations;
+
+    if (search && !search.dataset.bound) {
+      search.dataset.bound = "true";
+      search.addEventListener("input", () => renderTranslationSettings());
     }
+
+    const query = (search?.value || "").trim().toLowerCase();
+
+    const filtered = catalog.filter(item => {
+      const code = item.code || item.id || item.abbreviation || "";
+      const searchable = [
+        item.name || "",
+        code,
+        item.language || ""
+      ].join(" ").toLowerCase();
+
+      return searchable.includes(query);
+    });
+
+    say(
+      "translationLibraryStatus",
+      `${state.translations.length} installed translation(s) available. ` +
+      `${filtered.length} of ${catalog.length} catalogue entries shown.`
+    );
+
+    library.replaceChildren();
+
+    if (!catalog.length) {
+      library.textContent = "No translation catalogue was returned by the backend.";
+      return;
+    }
+
+    if (!filtered.length) {
+      library.textContent = "No translations match your search.";
+      return;
+    }
+
+    filtered.forEach(item => {
+      const code = item.code || item.id || item.abbreviation || "";
+      if (!code) return;
+
+      const isInstalled = state.translations.some(entry =>
+        (entry.code || entry.id || entry.abbreviation) === code
+      );
+
+      const row = document.createElement("div");
+      row.className = "translation-library-row";
+
+      const info = document.createElement("div");
+      info.className = "translation-library-info";
+
+      const name = document.createElement("strong");
+      const detail = document.createElement("small");
+
+      name.textContent = item.name || code;
+      detail.textContent =
+        `${code}${item.language ? ` · ${item.language}` : ""}`;
+
+      info.append(name, detail);
+
+      const action = document.createElement("button");
+      action.type = "button";
+      action.className = isInstalled
+        ? "translation-installed"
+        : "secondary-button";
+      action.textContent = isInstalled ? "Installed" : "Download";
+      action.disabled = isInstalled;
+
+      if (!isInstalled) {
+        action.addEventListener("click", () =>
+          installTranslation(code, action)
+        );
+      }
+
+      row.append(info, action);
+      library.append(row);
+    });
   }
 
   async function installTranslation(code, button) {

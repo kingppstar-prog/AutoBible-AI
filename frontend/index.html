@@ -334,18 +334,31 @@
             </select>
           </div>
 
+          
+
+        </section>
+
+        <section class="settings-card">
+          <h2>Bible Library</h2>
           <div class="setting-control-row">
             <label for="defaultTranslation">Default Bible version</label>
             <select id="defaultTranslation">
               <option value="KJV">KJV</option>
             </select>
           </div>
-
           <div class="setting-note" id="translationLibraryStatus">
             Checking installed Bible versions...
           </div>
+          <input
+            type="search"
+            id="translationLibrarySearch"
+            class="translation-library-search"
+            placeholder="Search by Bible name, abbreviation or language..."
+            aria-label="Search Bible translations"
+          >
           <div id="translationLibraryList" class="translation-library-list">Loading translation library…</div>
         </section>
+
 
         <section class="settings-card settings-card-wide" id="backgroundSettingsCard">
           <div class="settings-card-heading">
@@ -488,7 +501,7 @@
 </section>
 
 <section class="settings-card">
-          <h2>Live Presentation</h2>
+          <h2>Presentation Layout &amp; Scripture Size</h2>
 
           <div class="setting-control-row">
             <label for="automaticProjection">Automatic projection</label>

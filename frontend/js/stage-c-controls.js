@@ -267,45 +267,78 @@
   }
 
   async function openProjector() {
-    // PyWebView does not reliably implement window.open; ask its native host
-    // to create a real second top-level window when available.
-    if (window.pywebview?.api?.open_projector) {
-      try {
-        const result = await window.pywebview.api.open_projector();
-        if (result?.success) {
-          nativeProjectorOpen = true;
-          if (!result.reused) {
+    const api = window.pywebview?.api;
+    if (!api?.open_projector) return false;
+
+    try {
+      const result = await api.open_projector();
+      if (!result?.success) {
+        console.warn("[AutoBible] Projector could not open:", result?.error);
+        return false;
+      }
+
+      nativeProjectorOpen = true;
+      if (!result.reused) {
+        nativeMediaSignature = null;
+        nativeMediaBlob = null;
+        nativeMediaDataUrl = null;
+      }
+
+      [100, 350, 800, 1600, 2600].forEach(delay => {
+        setTimeout(sendProgram, delay);
+      });
+      return true;
+    } catch (error) {
+      console.warn("[AutoBible] Projector launch failed:", error);
+      return false;
+    }
+  }
+
+  let displayCheckRunning = false;
+  let automaticDisplayTimer = null;
+
+  async function checkAutomaticDisplay() {
+    const api = window.pywebview?.api;
+    if (PROJECTOR || !api?.get_display_status || displayCheckRunning) return;
+
+    displayCheckRunning = true;
+    try {
+      const status = await api.get_display_status();
+
+      if (status?.success && status.available) {
+        if (!nativeProjectorOpen) {
+          await openProjector();
+        }
+      } else if (nativeProjectorOpen) {
+        if (api.close_projector) {
+          const result = await api.close_projector();
+          if (result?.success) {
+            nativeProjectorOpen = false;
             nativeMediaSignature = null;
             nativeMediaBlob = null;
             nativeMediaDataUrl = null;
           }
-          [100, 350, 800, 1600, 2600].forEach(delay =>
-            setTimeout(sendProgram, delay)
-          );
-          return;
         }
-        console.warn("[AutoBible] Native projector window could not open:", result?.error);
-      } catch (error) {
-        console.warn("[AutoBible] Native projector request failed:", error);
       }
+    } catch (error) {
+      console.warn("[AutoBible] External display detection failed:", error);
+    } finally {
+      displayCheckRunning = false;
     }
+  }
 
-    const url = new URL(location.href);
-    url.searchParams.set("autobibleProjector", "1");
+  function beginAutomaticProjection() {
+    if (PROJECTOR || automaticDisplayTimer) return;
 
-    if (projectorWindow && !projectorWindow.closed) {
-      projectorWindow.focus();
-      return;
-    }
+    const startChecking = () => {
+      checkAutomaticDisplay();
+      automaticDisplayTimer = setInterval(checkAutomaticDisplay, 1500);
+    };
 
-    projectorWindow = window.open(
-      url.toString(),
-      "AutoBibleAIProjector",
-      "popup=yes,width=1280,height=720,resizable=yes"
-    );
-
-    if (!projectorWindow) {
-      alert("The projector window was blocked. Allow pop-ups for AutoBible AI and try again.");
+    if (window.pywebview?.api?.get_display_status) {
+      startChecking();
+    } else {
+      window.addEventListener("pywebviewready", startChecking, {once: true});
     }
   }
 
@@ -386,7 +419,6 @@
         <button type="button" class="stage-c-help-close" aria-label="Close">×</button>
         <h2>AutoBible AI Keyboard Shortcuts</h2>
         <div class="stage-c-key-grid">
-          <span>F5</span><span>Open projector window</span>
           <span>F11</span><span>Toggle full screen</span>
           <span>Enter</span><span>Approve / present focused Preview</span>
           <span>Escape</span><span>Close dialog or suggestions</span>
@@ -422,12 +454,6 @@
         event.preventDefault();
         enterFullscreen();
       }
-      return;
-    }
-
-    if (event.key === "F5") {
-      event.preventDefault();
-      openProjector();
       return;
     }
 
@@ -529,25 +555,7 @@
       else window.addEventListener("pywebviewready", signalNativeReady, {once: true});
       setTimeout(() => channel?.postMessage({type: "REQUEST_PROGRAM"}), 400);
     } else {
-      const installButton = () => {
-        addProjectorButton();
-        if (!$("openProjectorButton")) {
-          const heading = document.querySelector("#studioSection .program-card .workspace-heading");
-          if (heading) {
-            const button = document.createElement("button");
-            button.id = "openProjectorButton";
-            button.type = "button";
-            button.className = "secondary-button stage-c-projector-button";
-            button.textContent = "Open Projector";
-            button.title = "Open the congregation projector window";
-            button.addEventListener("click", openProjector);
-            heading.appendChild(button);
-          }
-        }
-      };
-      installButton();
-      setTimeout(installButton, 300);
-      setTimeout(installButton, 1000);
+      beginAutomaticProjection();
       setupProgramObserver();
     }
 

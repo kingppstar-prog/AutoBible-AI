@@ -66,8 +66,26 @@ def _secondary_monitor_bounds():
 
         callback = callback_type(collect)
         ctypes.windll.user32.EnumDisplayMonitors(None, None, callback, 0)
-        secondary = next((item for item in monitors if not item["primary"]), None)
-        if secondary and secondary["width"] > 0 and secondary["height"] > 0:
+        primary = next((item for item in monitors if item["primary"]), None)
+        secondary = next(
+            (
+                item for item in monitors
+                if not item["primary"]
+                and item["width"] > 0
+                and item["height"] > 0
+                and (
+                    primary is None
+                    or (
+                        item["x"], item["y"], item["width"], item["height"]
+                    ) != (
+                        primary["x"], primary["y"],
+                        primary["width"], primary["height"]
+                    )
+                )
+            ),
+            None,
+        )
+        if secondary:
             return secondary
     except Exception:
         return None
@@ -82,6 +100,31 @@ class NativeBridge:
         self.projector_window = None
         self.projector_ready = False
         self.pending_projector_payload = None
+
+    def get_display_status(self):
+        """Report whether a distinct extended Windows display is available."""
+        monitor = _secondary_monitor_bounds()
+        return {
+            "success": True,
+            "available": monitor is not None,
+            "monitor": monitor,
+        }
+
+    def close_projector(self):
+        """Close the congregation output when its external display disappears."""
+        window = self.projector_window
+        self.projector_window = None
+        self.projector_ready = False
+        self.pending_projector_payload = None
+
+        if window is None:
+            return {"success": True, "closed": False}
+
+        try:
+            window.destroy()
+            return {"success": True, "closed": True}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
 
     def open_projector(self):
         if not self.projector_url:
